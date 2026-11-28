@@ -30,10 +30,8 @@ Too many menu bar icons, or some stuck behind the notch? CapyBar hides the ones 
 
 - **Private.** No analytics, no accounts. Goes online only to check for updates, if you allow it.
 - **One permission.** Accessibility, nothing else.
-- **Safe.** If CapyBar quits or crashes, every icon comes back. Signed and notarized by Apple.
+- **Safe.** If CapyBar quits or crashes, every icon comes back.
 - **Stays put.** Icons stay hidden after sleep, restarts and app updates.
-
-Want to support the project? Just click the ⭐.
 
 ## Features
 
@@ -59,6 +57,8 @@ When a VPN is on, the capybara wears a small shield. The VPN sits under the hidd
 2. Allow Accessibility when asked.
 3. Click the capybara, then the gear, and switch on the apps you want to hide. Their icons move into the panel under the capybara.
 
+If CapyBar helps, a ⭐ on GitHub helps others find it.
+
 ## FAQ
 
 <details>
@@ -74,9 +74,9 @@ Yes, for the main job: choosing which icons are shown. CapyBar is free, uses mac
 </details>
 
 <details>
-<summary><b>Does CapyBar need Screen Recording?</b></summary>
+<summary><b>Which permissions does CapyBar need?</b></summary>
 
-No. Accessibility is the only permission.
+Only Accessibility. No Screen Recording, no Input Monitoring.
 </details>
 
 <details>

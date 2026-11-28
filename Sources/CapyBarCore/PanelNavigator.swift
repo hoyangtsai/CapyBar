@@ -4,9 +4,9 @@ import Foundation
 /// acts on what comes back. Kept out of SwiftUI so every path can be tested.
 ///
 /// The icons sit in a grid of `columns`; the selection moves with the arrow keys. Typing
-/// (or ⌘F) opens the search field; the text filters the icons (`PanelSearch`) and selects
-/// the best match. Return opens the selection. Escape closes the search first and the
-/// panel second.
+/// (⌘F or the shortcut) opens the search field; the text filters the icons (`PanelSearch`)
+/// and selects the best match. Return opens the selection. Escape clears the query first
+/// and closes the panel second.
 public struct PanelNavigator: Equatable, Sendable {
 
     public enum Key: Equatable, Sendable {
@@ -37,7 +37,8 @@ public struct PanelNavigator: Equatable, Sendable {
     public private(set) var results: [Int]
     /// Position in `results`; nil until the keyboard is used.
     public private(set) var selection: Int?
-    /// The search field is showing (typing or ⌘F opened it), possibly still empty.
+    /// The search field is showing (typing, ⌘F or the shortcut opened it), possibly still
+    /// empty. Only closing the panel hides it, so the panel never jumps while searching.
     public private(set) var isSearchFieldOpen = false
     public var columns: Int
 
@@ -68,17 +69,17 @@ public struct PanelNavigator: Equatable, Sendable {
         results = Array(titles.indices)
     }
 
-    /// ⌘F: show the search field without typing anything yet.
+    /// ⌘F or the shortcut: show the search field without typing anything yet.
     public mutating func openSearch() {
         isSearchFieldOpen = true
         beginKeyboardUse()
     }
 
-    /// Escape or the field's close button: every icon is back, the selected one stays.
-    public mutating func closeSearch() {
+    /// Escape or the field's clear button: every icon is back, the selected one stays,
+    /// and the field stays open for the next search.
+    public mutating func clearSearch() {
         let selectedTitle = selectedIndex.map { titles[$0] }
         query = ""
-        isSearchFieldOpen = false
         refilter(keeping: selectedTitle)
     }
 
@@ -127,8 +128,8 @@ public struct PanelNavigator: Equatable, Sendable {
             guard !results.isEmpty else { return .handled }
             return .open(results[selection ?? 0])
         case .escape:
-            guard isSearchFieldOpen || isSearching else { return .close }
-            closeSearch()
+            guard isSearching else { return .close }
+            clearSearch()
             return .handled
         }
     }

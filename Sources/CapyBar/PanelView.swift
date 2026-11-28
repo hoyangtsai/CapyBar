@@ -265,37 +265,88 @@ private struct SearchField: View {
     let controller: CubbyController
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Group {
-                if controller.navigator.query.isEmpty {
-                    Text("Search").foregroundStyle(.tertiary)
-                } else {
-                    Text(controller.navigator.query).foregroundStyle(.primary)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                HStack(spacing: 1) {
+                    if !query.isEmpty {
+                        Text(query)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
+                    Caret(since: lastEdit, isActive: !controller.isRecordingHotkey)
+                    if query.isEmpty {
+                        Text("Search").foregroundStyle(.tertiary)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // In the same column as the gear and the VPN chevron below it.
+                Button {
+                    controller.clearSearch()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: CubbyController.gearWidth)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .focusable(false)
+                .help("Clear (Esc)")
+                .accessibilityLabel("Clear search")
+                .opacity(query.isEmpty ? 0 : 1)
+                .disabled(query.isEmpty)
             }
-            .font(.callout)
-            .lineLimit(1)
-            .truncationMode(.head)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                controller.closeSearch()
-            } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
-            }
-            .buttonStyle(.borderless)
-            .focusable(false)
-            .help("Close search (Esc)")
-            .accessibilityLabel("Close search")
+            .font(.body)
+            Divider()
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        .transaction { $0.animation = nil }
+        .onChange(of: query) { lastEdit = Date() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Search")
-        .accessibilityValue(controller.navigator.query)
+        .accessibilityValue(query)
+    }
+
+    private var query: String { controller.navigator.query }
+    @State private var lastEdit = Date()
+}
+
+/// A text caret that blinks like the system's: hard on and off every half second, and
+/// solid again from each keystroke. It never animates, so it sits right after the text
+/// from the first frame and moves with it at once. The redraws are paced by a timeline
+/// that runs only while the field is on screen, and stop with the panel. Steady when
+/// Reduce Motion is on. Gone, with its place kept, while the keys go elsewhere (the
+/// shortcut recorder).
+private struct Caret: View {
+    /// The last edit; the caret shows solid from here.
+    let since: Date
+    /// Typing reaches the field right now.
+    let isActive: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if !isActive {
+            bar(isOn: false)
+        } else if reduceMotion {
+            bar(isOn: true)
+        } else {
+            TimelineView(.periodic(from: since, by: 0.5)) { context in
+                // Rounded: the timeline's dates fall on the half seconds, and a tick that
+                // came out a hair short must not count as the one before.
+                let tick = Int((context.date.timeIntervalSince(since) / 0.5).rounded())
+                bar(isOn: tick % 2 == 0)
+            }
+        }
+    }
+
+    private func bar(isOn: Bool) -> some View {
+        Rectangle()
+            .fill(Color.accentColor)
+            .frame(width: 1.5, height: 15)
+            .opacity(isOn ? 1 : 0)
+            .accessibilityHidden(true)
     }
 }
 

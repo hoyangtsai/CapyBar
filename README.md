@@ -39,10 +39,10 @@ Want to support the project? Just click the ⭐.
 
 ### Find any icon from the keyboard
 
-Set a shortcut in Options, then pick an icon with the arrow keys and open it with <kbd>Return</kbd>. Or just start typing to search.
+Set a shortcut in Options (behind the gear) and CapyBar opens ready to search. Type a name or pick an icon with the arrow keys, then open it with <kbd>Return</kbd>.
 
 <p align="center">
-  <img src="docs/keyboard.gif" width="480" alt="The arrow keys move between hidden icons. Typing “cla” narrows the panel down to Claude.">
+  <img src="docs/keyboard.gif" width="480" alt="The shortcut opens the panel with the search field ready. The arrow keys move between hidden icons. Typing “slack” narrows the panel down to Slack.">
 </p>
 
 ### See your VPN at a glance

@@ -159,13 +159,13 @@ final class CubbyController {
         return effect
     }
 
-    /// The field's close button.
-    func closeSearch() { navigator.closeSearch() }
+    /// The field's clear button.
+    func clearSearch() { navigator.clearSearch() }
 
-    /// The panel opened: from the shortcut, the first icon is selected so Return works
-    /// at once.
+    /// The panel opened: from the shortcut, the search field shows and the first icon is
+    /// selected, so typing and Return both work at once.
     func panelOpened(fromKeyboard: Bool) {
-        if fromKeyboard { navigator.beginKeyboardUse() }
+        if fromKeyboard { navigator.openSearch() }
         // Before Accessibility is granted the panel shows the request instead of notes.
         notes.panelOpened(showsNotes: isReady)
     }

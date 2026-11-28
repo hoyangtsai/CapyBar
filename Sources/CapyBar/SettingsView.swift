@@ -219,7 +219,7 @@ private struct TipsButton: View {
                     tip("Type or ⌘F", "Search")
                     tip("← → ↑ ↓", "Choose an icon")
                     tip("Return", "Open its menu")
-                    tip("Esc", "Close search, then CapyBar")
+                    tip("Esc", "Clear search, then close CapyBar")
                     tip("Right-click", "More, like Show All Icons")
                 }
                 if hotkey == nil {

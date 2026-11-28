@@ -301,6 +301,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             showPanel(fromKeyboard: true)
+            // A panel that was already open skips `panelOpened`; this shows its field too.
             _ = controller.handlePanelKey(.openSearch)
         }
     }

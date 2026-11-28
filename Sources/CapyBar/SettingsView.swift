@@ -15,11 +15,12 @@ struct SettingsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             FullWidthTabs(titles: ["Apps", "Options"], selection: tabIndex)
-            // Both tabs are laid out and the other one is only invisible, so the area is
-            // as tall as the taller tab and switching never makes the panel jump.
-            ZStack(alignment: .topLeading) {
-                page(.apps) { Card { appList } }
-                page(.options) { options }
+            // Each tab is as tall as its own content, so a short app list leaves no gap
+            // above the version line. The panel grows downwards, so the tabs and the
+            // gear stay under the pointer when it changes height.
+            switch tab {
+            case .apps: Card { appList }
+            case .options: options
             }
             HStack {
                 VersionLabel(showsUpdate: false)
@@ -29,14 +30,6 @@ struct SettingsSection: View {
         }
         .controlSize(.small)
         .onChange(of: tab) { controller.isRecordingHotkey = false }
-    }
-
-    private func page(_ page: Tab, @ViewBuilder content: () -> some View) -> some View {
-        let isShown = tab == page
-        return content()
-            .opacity(isShown ? 1 : 0)
-            .allowsHitTesting(isShown)
-            .accessibilityHidden(!isShown)
     }
 
     private var tabIndex: Binding<Int> {

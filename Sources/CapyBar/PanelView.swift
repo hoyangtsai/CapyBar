@@ -84,8 +84,13 @@ struct PanelView: View {
                 detail: "CapyBar works on macOS 27 only."
             )
         } else {
-            Notice(symbol: "menubar.rectangle", title: "Allow CapyBar to hide icons") {
-                Button("Allow…") { controller.askForAccessibility() }
+            Notice(
+                symbol: "menubar.rectangle",
+                title: "Allow CapyBar to hide icons",
+                detail: "CapyBar needs Accessibility to find and open menu bar icons."
+            ) {
+                // The first click shows the system's request, which leads to the same place.
+                Button("Open System Settings…") { controller.askForAccessibility() }
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -120,6 +125,7 @@ private struct GearButton: View {
                 controller.showsSettings.toggle()
             } label: {
                 Image(systemName: "gearshape")
+                    .font(.system(size: 15))
                     .symbolVariant(controller.showsSettings ? .fill : .none)
                     .foregroundStyle(controller.showsSettings ? Color.accentColor : .secondary)
                     .frame(width: CubbyController.gearWidth, height: 32)
@@ -140,10 +146,12 @@ private struct GearButton: View {
     }
 }
 
-/// The hidden icons. The keyboard selection is drawn while the keyboard is in use.
+/// The hidden icons. The keyboard selection is drawn while the keyboard is in use, and
+/// the icon under the pointer gets a faint plate.
 private struct IconGrid: View {
     let controller: CubbyController
     let open: (CubbyController.PanelEntry) -> Void
+    @State private var hovered: String?
 
     var body: some View {
         let entries = controller.visibleEntries
@@ -162,18 +170,30 @@ private struct IconGrid: View {
                             .grayscale(entry.isRunning ? 0 : 1)
                             .opacity(entry.isRunning ? 1 : 0.5)
                             .padding(4)
-                            .background(
-                                Color.accentColor.opacity(controller.navigator.selection == position ? 0.3 : 0),
-                                in: RoundedRectangle(cornerRadius: 6))
+                            .background(plate(entry, at: position), in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.borderless)
                     .focusable(false)
                     .disabled(controller.isBusy)
+                    .onHover { isInside in
+                        if isInside {
+                            hovered = entry.id
+                        } else if hovered == entry.id {
+                            hovered = nil
+                        }
+                    }
                     .help(entry.isRunning ? entry.title : "\(entry.title). Click to open it.")
                     .accessibilityLabel(entry.title)
                 }
             }
         }
+    }
+
+    /// The keyboard selection (what Return opens) is accent; the pointer gets a neutral
+    /// fill, so the two never look alike when they are on different icons.
+    private func plate(_ entry: CubbyController.PanelEntry, at position: Int) -> Color {
+        if controller.navigator.selection == position { return .accentColor.opacity(0.3) }
+        return hovered == entry.id && !controller.isBusy ? .primary.opacity(0.08) : .clear
     }
 }
 

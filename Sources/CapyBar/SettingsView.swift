@@ -22,7 +22,7 @@ struct SettingsSection: View {
                 page(.options) { options }
             }
             HStack {
-                VersionLabel()
+                VersionLabel(showsUpdate: false)
                 Spacer()
                 TipsButton(hotkey: controller.hotkey)
             }
@@ -69,7 +69,7 @@ struct SettingsSection: View {
                 }
                 .help(
                     """
-                    Add a shield to the capybara while a VPN is connected, and a row above the \
+                    Add a shield to the capybara while a VPN is connected, and a row under the \
                     icons that opens the VPN app’s menu. CapyBar reads this from macOS; nothing is sent.
                     """)
             }

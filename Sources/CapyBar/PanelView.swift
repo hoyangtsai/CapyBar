@@ -3,10 +3,11 @@ import CapyBarCore
 import SwiftUI
 
 /// Just the icons, with the gear beside them; nothing else takes room. A search field
-/// shows up above the icons only while searching, and a VPN row only while a VPN is set
-/// up. Settings open below, so the gear never moves out from under the pointer. Keys are
-/// handled by `StatusItemController` (an AppKit monitor) and `PanelNavigator`; this view
-/// only draws their state.
+/// shows up above the icons only while searching, and one section of rows below them
+/// only while there is something to show: the VPN, a newer version. Settings open below,
+/// so the gear never moves out from under the pointer. Keys are handled by
+/// `StatusItemController` (an AppKit monitor) and `PanelNavigator`; this view only draws
+/// their state.
 struct PanelView: View {
     let controller: CubbyController
     /// Opens the entry's menu, or starts its app when it is not running.
@@ -16,16 +17,26 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if isReady {
-                if let vpn = controller.vpn {
-                    VPNRow(vpn: vpn, canOpen: controller.canOpenVPNApp, open: openVPN)
-                        .disabled(controller.isBusy)
-                }
                 if isSearchFieldShown {
                     SearchField(controller: controller)
                 }
                 HStack(alignment: .top, spacing: CubbyController.gearSpacing) {
                     readyContent.frame(maxWidth: .infinity, alignment: .leading)
                     GearButton(controller: controller)
+                }
+                // One section under the icons, as in the system's Wi-Fi menu. It sits above
+                // the notes, so a note coming or going never moves these rows.
+                if hasRows {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let vpn = controller.vpn {
+                            VPNRow(vpn: vpn, canOpen: controller.canOpenVPNApp, open: openVPN)
+                                .disabled(controller.isBusy)
+                        }
+                        if let update = Updater.shared.available {
+                            UpdateRow(version: update.version) { Updater.shared.openDownloadPage() }
+                        }
+                    }
                 }
                 // What holds right now first, then the latest news (gone once the panel closes).
                 ForEach(lines, id: \.self) { line in
@@ -53,6 +64,8 @@ struct PanelView: View {
     }
 
     private var isReady: Bool { controller.isReady }
+
+    private var hasRows: Bool { controller.vpn != nil || Updater.shared.available != nil }
 
     private var lines: [String] {
         let problems = [controller.installMessage, controller.hidingProblem].compactMap { $0 }
@@ -188,31 +201,18 @@ private struct VPNRow: View {
         }
     }
 
+    /// The glyph's circle fills with the accent while connected, as in the Wi-Fi menu.
     private var row: some View {
-        HStack(spacing: 6) {
-            Image(systemName: vpn.isConnected ? "checkmark.shield.fill" : "shield.slash")
-                .foregroundStyle(vpn.isConnected ? Color.accentColor : .secondary)
-                .frame(width: 16)
-            Text(vpn.name)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 8)
-            Text(state)
-                .foregroundStyle(.secondary)
-            if canOpen {
-                Image(systemName: "chevron.right")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .font(.callout)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-        .contentShape(Rectangle())
+        PanelRow(
+            symbol: vpn.isConnected ? "checkmark.shield.fill" : "shield.slash",
+            symbolColor: vpn.isConnected ? .white : .secondary,
+            circleColor: vpn.isConnected ? .accentColor : .primary.opacity(0.08),
+            title: vpn.name,
+            subtitle: state,
+            trailingSymbol: canOpen ? "chevron.right" : nil)
     }
 
-    private var state: String { vpn.isConnected ? "Connected" : "Not connected" }
+    private var state: String { vpn.isConnected ? "Connected" : "Not Connected" }
 }
 
 /// With nothing chosen yet, the next step is right here instead of behind the gear.
@@ -240,15 +240,94 @@ private struct EmptyCubby: View {
     }
 }
 
+/// A newer version, a click from its download page. It stays while the update is
+/// available and goes once the new version runs. Clicked as a whole like the VPN row,
+/// and quiet, so it never competes with the icons.
+private struct UpdateRow: View {
+    let version: String
+    let download: () -> Void
+
+    var body: some View {
+        Button(action: download) {
+            PanelRow(
+                symbol: "arrow.down",
+                symbolColor: .accentColor,
+                circleColor: .accentColor.opacity(0.15),
+                title: "Update to \(version)",
+                subtitle: "Opens the download page",
+                // It leaves for the browser.
+                trailingSymbol: "arrow.up.right")
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .help("Open the download page on GitHub")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Update to CapyBar \(version)")
+        .accessibilityHint("Opens the download page on GitHub")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A row of the section under the icons, like a row of the system's Wi-Fi menu: the
+/// glyph in a circle, title over subtitle, and a plate only under the pointer and only
+/// when the row does something (it has a trailing glyph). The trailing glyph sits in the
+/// same column as the gear above; the plate reaches past the content, so the content
+/// keeps the full width.
+private struct PanelRow: View {
+    let symbol: String
+    let symbolColor: Color
+    let circleColor: Color
+    let title: String
+    let subtitle: String
+    let trailingSymbol: String?
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(symbolColor)
+                .frame(width: 24, height: 24)
+                .background(circleColor, in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if let trailingSymbol {
+                Image(systemName: trailingSymbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: CubbyController.gearWidth)
+            }
+        }
+        .padding(.vertical, 3)
+        .background {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.primary.opacity(trailingSymbol != nil && isHovered && isEnabled ? 0.08 : 0))
+                .padding(.horizontal, -6)
+        }
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+    }
+}
+
 struct VersionLabel: View {
     static let text = "Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")"
+    /// Off where the panel already shows the update row above.
+    var showsUpdate = true
 
     var body: some View {
         HStack(spacing: 6) {
             Text(Self.text)
                 .foregroundStyle(.tertiary)
                 .textSelection(.enabled)
-            if let update = Updater.shared.available {
+            if showsUpdate, let update = Updater.shared.available {
                 Button("Update to \(update.version)") { Updater.shared.openDownloadPage() }
                     .buttonStyle(.link)
                     .help("Open the download page on GitHub")
@@ -258,9 +337,11 @@ struct VersionLabel: View {
     }
 }
 
-/// Shown only while searching. It only displays the query: typing reaches the panel
-/// through the key monitor, so nothing depends on which view has the focus, and every
-/// arrow key keeps moving through the icons.
+/// Shown while searching: body-size text like the rest of the panel, no box, a hairline
+/// under it. It
+/// only displays the query: typing reaches the panel through the key monitor, so nothing
+/// depends on which view has the focus, and every arrow key keeps moving through the
+/// icons. The caret is drawn so the field reads as ready to type into.
 private struct SearchField: View {
     let controller: CubbyController
 

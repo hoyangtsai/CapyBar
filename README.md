@@ -47,10 +47,10 @@ Set a shortcut in Options (behind the gear) and CapyBar opens ready to search. T
 
 ### See your VPN at a glance
 
-When a VPN is on, the capybara wears a small shield. The VPN sits at the top of the panel, even if its own icon is hidden.
+When a VPN is on, the capybara wears a small shield. The VPN sits under the hidden icons in the panel, even if its own icon is hidden.
 
 <p align="center">
-  <img src="docs/vpn.png" width="480" alt="The capybara wears a shield. The panel shows the connected VPN above the hidden icons.">
+  <img src="docs/vpn.png" width="480" alt="The capybara wears a shield. The panel shows the connected VPN under the hidden icons.">
 </p>
 
 ## Install

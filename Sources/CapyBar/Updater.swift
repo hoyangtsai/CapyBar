@@ -38,7 +38,7 @@ final class Updater {
     }
 
     /// Checks quietly when automatic checks are on and the last one is old enough. A
-    /// newer version then shows next to the version label and in the right-click menu.
+    /// newer version then shows as a row in the panel and in the right-click menu.
     func checkIfDue() {
         guard checksAutomatically, !isChecking else { return }
         let now = Date()

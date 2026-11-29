@@ -10,7 +10,7 @@ public enum Allowlist {
     /// just the running ones, so apps quitting and relaunching never change it. Every
     /// change makes MenuBarAgent re-lay out the whole menu bar with an animation, so the
     /// list may only change when the user hides or shows something, or a never-seen app
-    /// appears.
+    /// appears. The one exception is `roomFor`, which the user's own click asks for.
     ///
     /// - Parameters:
     ///   - running: bundle IDs of running apps that can own status items. An app missing
@@ -18,15 +18,21 @@ public enum Allowlist {
     ///   - known: every app seen before.
     ///   - hidden: apps the user put into the cubby.
     ///   - revealed: hidden apps shown temporarily (while their menu is open).
+    ///   - roomFor: a revealed app whose icon did not fit. While its menu is open, only it,
+    ///     CapyBar and Apple's own items keep their icons, so macOS has room to draw it.
     ///   - ownBundleID: CapyBar's own bundle ID — always allowed, or the user loses the way back.
     public static func compute(
         running: Set<String>,
         known: Set<String> = [],
         hidden: Set<String>,
         revealed: Set<String> = [],
+        roomFor: String? = nil,
         ownBundleID own: String
     ) -> Set<String> {
-        running.union(known)
+        if let roomFor {
+            return running.union(known).filter(isAppleProcess).union([roomFor, own])
+        }
+        return running.union(known)
             .subtracting(hidden)
             .union(revealed)
             .union([own])
@@ -38,9 +44,14 @@ public enum Allowlist {
         running: Set<String>,
         hidden: Set<String>,
         revealed: Set<String> = [],
+        roomFor: String? = nil,
         ownBundleID own: String
     ) -> Bool {
-        !running.intersection(hidden).subtracting(revealed).subtracting([own]).isEmpty
+        if let roomFor {
+            // Making room hides apps that are not hidden, so any other third-party app counts.
+            return running.contains { $0 != roomFor && $0 != own && !isAppleProcess($0) }
+        }
+        return !running.intersection(hidden).subtracting(revealed).subtracting([own]).isEmpty
     }
 
     /// Apps seen for the first time go into the cubby when `hideNewApps` is on —
@@ -66,6 +77,38 @@ public enum Allowlist {
     ) -> Bool {
         hidden.contains(bundleID) && !scanned.contains(bundleID) && !iconless.contains(bundleID)
             && bundleID != own && !isAppleProcess(bundleID)
+    }
+
+    /// Why a revealed app showed no status item in Accessibility.
+    public enum MissingIcon: Equatable, Sendable {
+        /// MenuBarAgent has a place for it, but the bar is full and macOS folded it
+        /// behind the overflow arrow. The app does have an icon.
+        case folded
+        /// A Dock app without any place in the bar: most likely it has no icon at all.
+        case none
+        /// A menu-bar-only app exists for its icon, so it was more likely slow.
+        case notFound
+    }
+
+    /// Only `.none` takes the app out of the cubby (marks it iconless); a folded icon
+    /// is a matter of room, not a missing icon.
+    public static func missingIcon(isDockApp: Bool, hasSlot: Bool) -> MissingIcon {
+        if hasSlot { return .folded }
+        return isDockApp ? .none : .notFound
+    }
+
+    /// Whether to try once more with every other icon hidden (`roomFor`) after a revealed
+    /// app's icon was folded behind the overflow arrow. Only once per click.
+    public static func makesRoom(for missing: MissingIcon, madeRoom: Bool) -> Bool {
+        missing == .folded && !madeRoom
+    }
+
+    /// The same after a press found its item not drawn. An app outside /Applications is
+    /// never drawn by MenuBarAgent, so making room would not help it.
+    public static func makesRoom(
+        after outcome: PressOutcome, isSameApp: Bool, isResolvedCopy: Bool, madeRoom: Bool
+    ) -> Bool {
+        outcome == .notDrawn && isSameApp && isResolvedCopy && !madeRoom
     }
 
     /// Apple's own processes (MenuBarAgent, the input menu and the like). Their menu bar

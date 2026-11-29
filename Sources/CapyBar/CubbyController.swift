@@ -240,6 +240,9 @@ final class CubbyController {
     /// behind macOS's overflow arrow.
     @ObservationIgnored private var unscannedOwners: Set<String> = []
     @ObservationIgnored private var revealed: Set<String> = []
+    /// A revealed app whose icon did not fit: every other app's icon is hidden until its
+    /// menu closes, so macOS has room to draw it.
+    @ObservationIgnored private var roomFor: String?
     @ObservationIgnored private var runningObservation: NSKeyValueObservation?
     @ObservationIgnored private var lastRunning: Set<String> = []
     /// Never-seen apps waiting for their status-item check, with the time after which
@@ -637,7 +640,8 @@ final class CubbyController {
             return
         }
         let allowed = Allowlist.compute(
-            running: running, known: known, hidden: hidden, revealed: revealed, ownBundleID: ownID)
+            running: running, known: known, hidden: hidden, revealed: revealed, roomFor: roomFor,
+            ownBundleID: ownID)
         restriction.apply(allowing: allowed, force: force) { [weak self] failure in
             self?.hidingProblem = failure.map(Self.describe)
             self?.updateClockBridge()
@@ -686,7 +690,8 @@ final class CubbyController {
 
     private func wantsRestriction(running: Set<String>) -> Bool {
         canHide && !isPaused
-            && Allowlist.needsRestriction(running: running, hidden: hidden, revealed: revealed, ownBundleID: ownID)
+            && Allowlist.needsRestriction(
+                running: running, hidden: hidden, revealed: revealed, roomFor: roomFor, ownBundleID: ownID)
     }
 
     func setHidden(_ isHidden: Bool, for bundleID: String) {
@@ -761,7 +766,9 @@ final class CubbyController {
         // A quit app left in the allowlist is harmless, so only drop the assertion when
         // nothing hidden is running any more.
         let running = runningBundleIDs
-        if !Allowlist.needsRestriction(running: running, hidden: hidden, revealed: revealed, ownBundleID: ownID) {
+        if !Allowlist.needsRestriction(
+            running: running, hidden: hidden, revealed: revealed, roomFor: roomFor, ownBundleID: ownID)
+        {
             restriction.clear()
             hidingProblem = nil
             updateClockBridge()
@@ -942,45 +949,73 @@ final class CubbyController {
         isBusy = true
         notes.clearReport()
         revealed.insert(bundleID)
+        apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid) }
+    }
+
+    /// Waits until the revealed app's status items show up, then opens the first one. An
+    /// icon macOS folded behind its overflow arrow gets one more try with room made.
+    private func waitForUnscanned(bundleID: String, pid: pid_t) {
         let timeout = Self.revealTimeout
-        apply { [weak self] in
-            self?.revealQueue.async { [weak self] in
-                let found = MenuBarScanner.waitForItems(pid: pid, bundleID: bundleID, timeout: timeout)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    guard let first = found.first, Self.isRunning(bundleID, pid: pid) else {
-                        revealed.remove(bundleID)
-                        apply()
-                        isBusy = false
-                        if let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == bundleID {
-                            // A Dock app (a browser, an editor) often has no status item at
-                            // all, so it leaves the cubby. A menu-bar-only app exists for its
-                            // icon, so it stays: this was more likely a slow app.
-                            let isDockApp = app.activationPolicy == .regular
-                            if isDockApp {
-                                iconless.insert(bundleID)
-                                prefs.iconless = iconless
-                            }
-                            let name = Self.appName(bundleID)
-                            let text =
-                                isDockApp
-                                ? "\(name) has no menu bar icon."
-                                : "Couldn’t find the menu bar icon of \(name)."
-                            reportClickFailure(bundleID, text)
-                        }
-                        rebuildEntries()
-                        return
-                    }
-                    // Now that the icons exist, the cubby lists them one by one.
-                    items.removeAll { $0.pid == pid }
-                    items.append(contentsOf: found)
-                    rebuildEntries()
-                    presser.press(first, preferred: prefs.preferredMethod(for: bundleID)) { [weak self] outcome in
-                        self?.finishOpen(first, outcome)
-                    }
+        revealQueue.async { [weak self] in
+            let found = MenuBarScanner.waitForItems(pid: pid, bundleID: bundleID, timeout: timeout)
+            // Read while still revealed: a hidden app has no place in the bar.
+            let hasSlot = found.isEmpty && MenuBarScanner.hasSlot(pid: pid)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let first = found.first, Self.isRunning(bundleID, pid: pid) else {
+                    missedIcon(bundleID: bundleID, pid: pid, hasSlot: hasSlot)
+                    return
+                }
+                // Now that the icons exist, the cubby lists them one by one.
+                items.removeAll { $0.pid == pid }
+                items.append(contentsOf: found)
+                rebuildEntries()
+                presser.press(first, preferred: prefs.preferredMethod(for: bundleID)) { [weak self] outcome in
+                    self?.finishOpen(first, outcome)
                 }
             }
         }
+    }
+
+    /// A revealed app showed no status item. A Dock app (a browser, an editor) often has
+    /// none at all, so it leaves the cubby. A menu-bar-only app exists for its icon, so it
+    /// stays: this was more likely a slow app. A folded icon stays too, after one more try
+    /// with every other icon hidden.
+    private func missedIcon(bundleID: String, pid: pid_t, hasSlot: Bool) {
+        guard let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == bundleID else {
+            endReveal(bundleID)
+            rebuildEntries()
+            return
+        }
+        let missing = Allowlist.missingIcon(isDockApp: app.activationPolicy == .regular, hasSlot: hasSlot)
+        if Allowlist.makesRoom(for: missing, madeRoom: roomFor != nil) {
+            roomFor = bundleID
+            apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid) }
+            return
+        }
+        endReveal(bundleID)
+        let name = Self.appName(bundleID)
+        let text: String
+        switch missing {
+        case .folded:
+            text = "Couldn’t open the menu of \(name): not enough room in the menu bar."
+        case .none:
+            iconless.insert(bundleID)
+            prefs.iconless = iconless
+            text = "\(name) has no menu bar icon."
+        case .notFound:
+            text = "Couldn’t find the menu bar icon of \(name)."
+        }
+        reportClickFailure(bundleID, text)
+        rebuildEntries()
+    }
+
+    /// Hides the app again and gives every other icon its place back.
+    private func endReveal(_ bundleID: String) {
+        revealed.remove(bundleID)
+        roomFor = nil
+        apply()
+        isBusy = false
     }
 
     /// Reveals the item's app for a moment, opens its menu, hides it again once closed.
@@ -1002,10 +1037,24 @@ final class CubbyController {
         }
     }
 
+    /// An item that was not drawn gets one more try with every other icon hidden.
     private func finishOpen(_ item: MenuBarItem, _ outcome: PressOutcome) {
-        revealed.remove(item.bundleID)
-        apply()
-        isBusy = false
+        let app = NSRunningApplication(processIdentifier: item.pid)
+        let isSameApp = app?.bundleIdentifier == item.bundleID
+        let isResolvedCopy = Self.isResolvedCopy(bundleID: item.bundleID, at: app?.bundleURL)
+        if Allowlist.makesRoom(
+            after: outcome, isSameApp: isSameApp, isResolvedCopy: isResolvedCopy, madeRoom: roomFor != nil)
+        {
+            roomFor = item.bundleID
+            apply { [weak self] in
+                guard let self else { return }
+                presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID)) { [weak self] outcome in
+                    self?.finishOpen(item, outcome)
+                }
+            }
+            return
+        }
+        endReveal(item.bundleID)
         switch outcome {
         case .finished(let method):
             prefs.setPreferredMethod(method, for: item.bundleID)
@@ -1013,7 +1062,7 @@ final class CubbyController {
             let app = NSRunningApplication(processIdentifier: item.pid)
             let name = Self.appName(item.bundleID)
             let reason =
-                if let app, !Self.isResolvedCopy(bundleID: item.bundleID, at: app.bundleURL) {
+                if app != nil, !isResolvedCopy {
                     "the app isn’t running from the Applications folder"
                 } else {
                     "not enough room in the menu bar"

@@ -14,7 +14,7 @@ To open a hidden item, CapyBar briefly adds its app back to the allowlist, waits
 
 The panel shows app icons, not captures of the menu bar glyphs, so CapyBar never needs Screen Recording.
 
-When the bar is full, macOS folds some icons behind an overflow arrow, and their apps publish no status item until the icon is drawn. CapyBar finds them through MenuBarAgent's own windows instead: each app with a place in the bar shows up there as an element owned by its process, and CapyBar records only that process ID without opening the element. Such apps stay in the panel and can be hidden like any other.
+When the bar is full, macOS folds some icons behind an overflow arrow, and their apps publish no status item until the icon is drawn. CapyBar finds them through MenuBarAgent's own windows instead: each app with a place in the bar shows up there as an element owned by its process, and CapyBar records only that process ID without opening the element. Such apps stay in the panel and can be hidden like any other. If a hidden app's icon does not fit when you open it, CapyBar briefly hides every other app's icon (Apple's own items and CapyBar stay) so macOS can draw it, and gives them back once its menu closes. Only if it still does not fit does CapyBar report that the menu bar has no room; it never treats such an app as one without an icon.
 
 ## Clicking the clock
 

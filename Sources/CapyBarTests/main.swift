@@ -3,10 +3,13 @@ import Foundation
 // `swift run CapyBarTests` — exit code 0 means every check passed.
 
 allowlistTests()
+missingIconTests()
+roomTests()
 installLocationTests()
 preferencesTests()
 presserTests()
 scannerTests()
+regressionTests()
 outsideClickTests()
 updateTests()
 keyComboTests()

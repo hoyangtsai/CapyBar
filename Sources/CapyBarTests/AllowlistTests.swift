@@ -118,3 +118,85 @@ func preferencesTests() {
     check(
         (defaults.dictionary(forKey: Preferences.Key.preferredMethods)?[""]) == nil, "invalid bundle ID is not stored")
 }
+
+@MainActor
+func missingIconTests() {
+    section("Allowlist.missingIcon")
+    check(
+        Allowlist.missingIcon(isDockApp: true, hasSlot: true) == .folded,
+        "a Dock app folded behind the arrow keeps its place in the cubby")
+    check(
+        Allowlist.missingIcon(isDockApp: false, hasSlot: true) == .folded,
+        "a menu bar app folded behind the arrow is reported as lack of room")
+    check(
+        Allowlist.missingIcon(isDockApp: true, hasSlot: false) == .none,
+        "a Dock app with no place in the bar has no icon")
+    check(
+        Allowlist.missingIcon(isDockApp: false, hasSlot: false) == .notFound,
+        "a menu bar app with no place was more likely slow, it stays")
+}
+
+@MainActor
+func roomTests() {
+    let own = "app.capybar.CapyBar"
+    let input = "com.apple.TextInputMenuAgent"
+    let running: Set<String> = ["alpha", "bravo", "charlie", input, own]
+    let known: Set<String> = ["delta", "com.apple.Siri"]
+
+    section("Allowlist.compute while making room")
+    let room = Allowlist.compute(
+        running: running, known: known, hidden: ["bravo"], revealed: ["bravo"], roomFor: "bravo",
+        ownBundleID: own)
+    check(room.contains("bravo"), "the app that needs room keeps its icon")
+    check(room.contains(own), "CapyBar keeps its icon, so the way back stays")
+    check(room.isDisjoint(with: ["alpha", "charlie"]), "every other running app's icon is hidden")
+    check(!room.contains("delta"), "a known app that is not running is left out too")
+    check(room.isSuperset(of: [input, "com.apple.Siri"]), "Apple's own items are never hidden")
+    check(room == ["bravo", own, input, "com.apple.Siri"], "nothing else is allowed")
+    check(
+        Allowlist.compute(running: running, known: known, hidden: ["bravo"], roomFor: "bravo", ownBundleID: own)
+            .contains("bravo"),
+        "the app gets its room even if not marked revealed")
+    let before = Allowlist.compute(running: running, known: known, hidden: ["bravo"], ownBundleID: own)
+    let after = Allowlist.compute(
+        running: running, known: known, hidden: ["bravo"], revealed: [], roomFor: nil, ownBundleID: own)
+    check(before == after, "once the menu closes, every icon gets its place back")
+    check(!before.contains("bravo") && before.contains("alpha"), "and the app is hidden again")
+
+    section("Allowlist.needsRestriction while making room")
+    check(
+        Allowlist.needsRestriction(
+            running: running, hidden: ["bravo"], revealed: ["bravo"], roomFor: "bravo", ownBundleID: own),
+        "held even when the only hidden app is revealed: the others must be hidden")
+    check(
+        Allowlist.needsRestriction(running: ["bravo", "alpha"], hidden: [], roomFor: "bravo", ownBundleID: own),
+        "held even when nothing is hidden")
+    check(
+        !Allowlist.needsRestriction(
+            running: ["bravo", own, input], hidden: ["bravo"], revealed: ["bravo"], roomFor: "bravo",
+            ownBundleID: own),
+        "not held when only CapyBar and Apple's items would be left to hide")
+    check(
+        !Allowlist.needsRestriction(
+            running: running, hidden: ["bravo"], revealed: ["bravo"], roomFor: nil, ownBundleID: own),
+        "without room made, a revealed only-hidden app needs no restriction as before")
+
+    section("Allowlist.makesRoom")
+    check(Allowlist.makesRoom(for: .folded, madeRoom: false), "a folded icon gets one more try with room")
+    check(!Allowlist.makesRoom(for: .folded, madeRoom: true), "only one try: room was already made")
+    check(!Allowlist.makesRoom(for: .none, madeRoom: false), "an app without an icon gets no room")
+    check(!Allowlist.makesRoom(for: .notFound, madeRoom: false), "an app with no place in the bar gets no room")
+
+    func afterPress(
+        _ outcome: PressOutcome, sameApp: Bool = true, resolved: Bool = true, madeRoom: Bool = false
+    ) -> Bool {
+        Allowlist.makesRoom(after: outcome, isSameApp: sameApp, isResolvedCopy: resolved, madeRoom: madeRoom)
+    }
+    check(afterPress(.notDrawn), "an item not drawn gets one more try with room")
+    check(!afterPress(.notDrawn, madeRoom: true), "only one try per click")
+    check(!afterPress(.notDrawn, sameApp: false), "an app that quit gets no room")
+    check(!afterPress(.notDrawn, resolved: false), "an app outside /Applications gets no room: it would not help")
+    check(!afterPress(.finished(.accessibility)), "a menu that opened needs no room")
+    check(!afterPress(.finished(.click)), "nor one opened by a click")
+    check(!afterPress(.noResponse), "an app that did not respond gets no room: the icon was there")
+}

@@ -22,4 +22,6 @@ Pull requests and pushes to `main` are linted, tested and built (`ci.yml`). A pu
 
 The release's "What's new" list is the subjects of the commits that changed the app since the last release, so write them for people who use CapyBar: say what changed for them ("Open CapyBar with a keyboard shortcut", "Keep icons hidden after sleep"), not how ("Add HotkeyCenter"). One change per commit, so each gets its own line.
 
+The app ships without symbol names. Each release carries `CapyBar-dSYM.zip` with the symbols of that exact build: unzip it and read a crash report's addresses with `atos -o CapyBar.app.dSYM -arch arm64 -l <load address> <address>`, or keep it next to the report and Console symbolicates it.
+
 Changes to hiding should keep [Reliability](docs/RELIABILITY.md) true: run `scripts/check-reliability.sh agent` on a real Mac before releasing them.

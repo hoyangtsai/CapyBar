@@ -147,6 +147,7 @@ jobs:
           name: release
           path: |
             build/CapyBar.zip
+            build/CapyBar-dSYM.zip
             build/version.json
             build/changes.md
           if-no-files-found: error
@@ -229,7 +230,7 @@ jobs:
               echo "**Full changelog:** https://github.com/$GH_REPO/compare/$PREVIOUS...v$VERSION"
             fi
           } > notes.md
-          gh release create "v$VERSION" CapyBar.zip version.json \
+          gh release create "v$VERSION" CapyBar.zip CapyBar-dSYM.zip version.json \
             --target "$GITHUB_SHA" \
             --title "CapyBar $VERSION" \
             --latest \

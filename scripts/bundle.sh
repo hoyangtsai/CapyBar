@@ -3,6 +3,7 @@
 #   scripts/bundle.sh             build only
 #   scripts/bundle.sh --install   build, quit a running copy, install into /Applications
 #   scripts/bundle.sh --zip       build, then pack build/CapyBar.zip to hand to someone else
+#                                 (and build/CapyBar-dSYM.zip, its symbols for crash reports)
 #   scripts/bundle.sh --notarize  have Apple notarize the app and staple the ticket to it
 #
 # The flags can be combined. CAPYBAR_VERSION / CAPYBAR_BUILD override Info.plist.
@@ -74,12 +75,20 @@ if (( NOTARIZE )) && [[ "$IDENTITY" == "-" ]]; then
   exit 1
 fi
 
-swift build -c release --product CapyBar
+# An app exports nothing to others; without this every public symbol of CapyBarCore
+# stays in the export table, which strip cannot remove. Xcode apps export just this one.
+swift build -c release --product CapyBar -Xlinker -exported_symbol -Xlinker __mh_execute_header
 BIN="$(swift build -c release --show-bin-path)/CapyBar"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/CapyBar"
+# Symbol names are half the binary and only people need them, to read crash reports.
+# They go to build/CapyBar.app.dSYM, and the app ships without them, as Xcode archives do.
+DSYM="$ROOT/build/CapyBar.app.dSYM"
+rm -rf "$DSYM"
+dsymutil "$BIN" -o "$DSYM"
+strip -rSTx "$APP/Contents/MacOS/CapyBar"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy \
   -c "Set :CFBundleShortVersionString $VERSION" \
@@ -145,6 +154,10 @@ if (( ZIP )); then
   rm -f "$ZIPFILE"
   ditto -c -k --keepParent "$APP" "$ZIPFILE"
   echo "Packed $ZIPFILE"
+  # Symbols for this exact build, to symbolicate its crash reports (atos, Console).
+  rm -f "$ROOT/build/CapyBar-dSYM.zip"
+  ditto -c -k --keepParent "$DSYM" "$ROOT/build/CapyBar-dSYM.zip"
+  echo "Packed $ROOT/build/CapyBar-dSYM.zip"
   # Published next to the zip; the app's update check reads it (UpdateCheck.swift).
   printf '{"version":"%s","build":%s}\n' "$VERSION" "$BUILD" > "$ROOT/build/version.json"
   echo "Wrote $ROOT/build/version.json ($VERSION, build $BUILD)"

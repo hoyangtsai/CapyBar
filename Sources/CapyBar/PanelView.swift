@@ -20,7 +20,7 @@ struct PanelView: View {
                 if isSearchFieldShown {
                     SearchField(controller: controller)
                 }
-                HStack(alignment: .top, spacing: CubbyController.gearSpacing) {
+                HStack(alignment: .panelFirstRow, spacing: CubbyController.gearSpacing) {
                     readyContent.frame(maxWidth: .infinity, alignment: .leading)
                     GearButton(controller: controller)
                 }
@@ -103,6 +103,7 @@ struct PanelView: View {
                 Text("All icons are back in the menu bar until you hide them again.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .alignedWithGear()
                 Button("Hide Again") { controller.isPaused = false }
                     .controlSize(.small)
                     .help("Hide the icons in CapyBar again")
@@ -128,7 +129,7 @@ private struct GearButton: View {
                     .font(.system(size: 15))
                     .symbolVariant(controller.showsSettings ? .fill : .none)
                     .foregroundStyle(controller.showsSettings ? Color.accentColor : .secondary)
-                    .frame(width: CubbyController.gearWidth, height: 32)
+                    .frame(width: CubbyController.gearWidth, height: CubbyController.gearRowHeight)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -143,6 +144,26 @@ private struct GearButton: View {
                 ProgressView().controlSize(.mini)
             }
         }
+        .alignmentGuide(.panelFirstRow) { $0[.top] + CubbyController.gearRowHeight / 2 }
+    }
+}
+
+extension VerticalAlignment {
+    private enum PanelFirstRow: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.top] + CubbyController.gearRowHeight / 2 }
+    }
+
+    /// The middle of the panel's first row: the first row of icons, or the first line of
+    /// text. The gear sits on it.
+    static let panelFirstRow = VerticalAlignment(PanelFirstRow.self)
+}
+
+extension View {
+    /// Puts the middle of the text's first line level with the gear, so the gear never
+    /// floats between a line of text and the button under it.
+    func alignedWithGear() -> some View {
+        let capHeight = NSFont.preferredFont(forTextStyle: .body).capHeight
+        return alignmentGuide(.panelFirstRow) { $0[.firstTextBaseline] - capHeight / 2 }
     }
 }
 
@@ -240,22 +261,33 @@ private struct EmptyCubby: View {
     let controller: CubbyController
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        if showsButton {
+            // One row, as tall as a row of icons, so the gear sits level with both.
+            HStack(spacing: CubbyController.gearSpacing) {
+                Text(text).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button("Choose Apps…") { controller.showsSettings = true }
+                    .controlSize(.small)
+                    .help("Choose the apps to hide")
+            }
+            .frame(minHeight: CubbyController.gearRowHeight)
+        } else {
             Text(text)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if !controller.isScanning, controller.hidden.isEmpty, !controller.showsSettings {
-                Button("Choose Apps to Hide…") { controller.showsSettings = true }
-                    .controlSize(.small)
-            }
+                .alignedWithGear()
         }
+    }
+
+    private var showsButton: Bool {
+        !controller.isScanning && controller.hidden.isEmpty && !controller.showsSettings
     }
 
     private var text: String {
         if controller.isScanning { return "Looking for icons…" }
         if !controller.hidden.isEmpty { return "None of the hidden apps are running right now." }
         return controller.showsSettings
-            ? "Nothing hidden yet. Turn on the apps you want to tuck away."
+            ? "Turn on the apps to hide below."
             : "Nothing hidden yet."
     }
 }

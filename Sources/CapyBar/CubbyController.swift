@@ -124,6 +124,8 @@ final class CubbyController {
     /// The gear beside the icons and the gap before it.
     static let gearWidth: CGFloat = 20
     static let gearSpacing: CGFloat = 8
+    /// One row of icons (24 pt with 4 pt padding), as tall as the gear.
+    nonisolated static let gearRowHeight: CGFloat = 32
     /// Icons a row: 24 pt icons with 4 pt padding and 4 pt gaps, in the panel's 276 pt
     /// less the gear.
     static let panelColumns = GridLayout.columns(

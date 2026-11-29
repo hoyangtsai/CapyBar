@@ -5,7 +5,7 @@
 <h1 align="center">CapyBar</h1>
 
 <p align="center">
-  Lightweight menu bar manager for macOS 27.<br>
+  Lightweight menu bar manager for <b>macOS 27</b>.<br>
   Free and open source. No ads, no tracking.
 </p>
 
@@ -19,7 +19,6 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-27%2B-lightgrey?logo=apple" alt="macOS 27+">
   <img src="https://img.shields.io/badge/Swift-native-F05138?logo=swift&logoColor=white" alt="Native Swift app">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/notarized-by%20Apple-8250DF?logo=apple" alt="Signed and notarized by Apple"></a>

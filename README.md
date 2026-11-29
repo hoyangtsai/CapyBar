@@ -5,18 +5,28 @@
 <h1 align="center">CapyBar</h1>
 
 <p align="center">
-  Hide menu bar icons on macOS 27. Free and open source.
+  Lightweight menu bar manager for macOS 27.<br>
+  Free and open source. No ads, no tracking.
+</p>
+
+<p align="center">
+  <a href="https://github.com/stepn1k/CapyBar/releases/latest/download/CapyBar.zip">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.svg">
+      <img src="docs/download-light.svg" height="56" alt="Download CapyBar for macOS">
+    </picture>
+  </a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-27%2B-lightgrey?logo=apple" alt="macOS 27+">
-  <img src="https://img.shields.io/badge/status-beta-blue" alt="Status: beta">
-  <a href="SECURITY.md"><img src="https://img.shields.io/badge/notarized-by%20Apple-black?logo=apple" alt="Signed and notarized by Apple"></a>
-  <a href="https://github.com/stepn1k/CapyBar/releases/latest"><img src="https://img.shields.io/github/v/release/stepn1k/CapyBar?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Swift-native-F05138?logo=swift&logoColor=white" alt="Native Swift app">
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/notarized-by%20Apple-8250DF?logo=apple" alt="Signed and notarized by Apple"></a>
+  <a href="https://github.com/stepn1k/CapyBar/releases/latest"><img src="https://img.shields.io/github/v/release/stepn1k/CapyBar?label=release&color=blue" alt="Latest release"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/stepn1k/CapyBar/releases/latest/download/CapyBar.zip"><b>Download</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#faq">FAQ</a>
@@ -28,9 +38,10 @@
 
 Too many menu bar icons, or some stuck behind the notch? CapyBar hides the ones you pick and keeps them one click away, under the capybara.
 
+- **Light and native.** Built in Swift with no third-party code. Uses no CPU while idle.
 - **Private.** No analytics, no accounts. Goes online only to check for updates, if you allow it.
-- **One permission.** Accessibility, nothing else.
-- **Safe.** If CapyBar quits or crashes, every icon comes back.
+- **One permission.** Accessibility only. No Screen Recording, no Input Monitoring.
+- **Nothing gets stuck.** Quit CapyBar and every icon is back.
 - **Stays put.** Icons stay hidden after sleep, restarts and app updates.
 
 ## Features
@@ -53,9 +64,9 @@ When a VPN is on, the capybara wears a small shield. The VPN sits under the hidd
 
 ## Install
 
-1. [Download CapyBar](https://github.com/stepn1k/CapyBar/releases/latest/download/CapyBar.zip), unzip it and open CapyBar.app. It moves itself to Applications.
+1. [Download CapyBar](https://github.com/stepn1k/CapyBar/releases/latest/download/CapyBar.zip) and open it.
 2. Allow Accessibility when asked.
-3. Click the capybara, then the gear, and switch on the apps you want to hide. Their icons move into the panel under the capybara.
+3. Pick the apps to hide.
 
 If CapyBar helps, a ⭐ on GitHub helps others find it.
 
@@ -70,7 +81,7 @@ Hide the icons you don't need every day, and the rest fit next to the notch agai
 <details>
 <summary><b>Is CapyBar an alternative to Bartender, Ice or Hidden Bar?</b></summary>
 
-Yes, for the main job: choosing which icons are shown. CapyBar is free, uses macOS 27's own menu bar allowlist, and hides whole apps rather than single icons.
+Yes, for the main job: choosing which icons are shown. CapyBar is free, native and lightweight. It uses macOS 27's own menu bar allowlist and hides whole apps rather than single icons.
 </details>
 
 <details>

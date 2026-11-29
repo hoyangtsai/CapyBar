@@ -14,6 +14,8 @@ To open a hidden item, CapyBar briefly adds its app back to the allowlist, waits
 
 The panel shows app icons, not captures of the menu bar glyphs, so CapyBar never needs Screen Recording.
 
+When the bar is full, macOS folds some icons behind an overflow arrow, and their apps publish no status item until the icon is drawn. CapyBar finds them through MenuBarAgent's own windows instead: each app with a place in the bar shows up there as an element owned by its process, and CapyBar records only that process ID without opening the element. Such apps stay in the panel and can be hidden like any other.
+
 ## Clicking the clock
 
 While the assertion is held, macOS treats the Mac as being in an exam and ignores clicks on the clock, so Notification Center can't open from it. Its own entry points are reserved for Apple's processes, and no setting of the assertion allows notifications, so the only way through is to lift the assertion.

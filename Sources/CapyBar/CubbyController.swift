@@ -236,6 +236,9 @@ final class CubbyController {
     @ObservationIgnored private let presser = ItemPresser()
     @ObservationIgnored private let scanQueue = DispatchQueue(label: "app.capybar.scan", qos: .userInitiated)
     @ObservationIgnored private var items: [MenuBarItem] = []
+    /// Apps with an icon in the bar that the item scan did not find, typically folded
+    /// behind macOS's overflow arrow.
+    @ObservationIgnored private var unscannedOwners: Set<String> = []
     @ObservationIgnored private var revealed: Set<String> = []
     @ObservationIgnored private var runningObservation: NSKeyValueObservation?
     @ObservationIgnored private var lastRunning: Set<String> = []
@@ -737,7 +740,8 @@ final class CubbyController {
             return (app.processIdentifier, id)
         }
         scanQueue.async { [weak self] in
-            let owners = Set((MenuBarScanner.sweep(apps) ?? []).map(\.bundleID))
+            let scan = MenuBarScanner.scan(apps)
+            let owners = Set((scan?.items ?? []).map(\.bundleID)).union(scan?.folded ?? [])
             Task { @MainActor in self?.autoHide(owners) }
         }
     }
@@ -790,12 +794,18 @@ final class CubbyController {
             return (app.processIdentifier, id)
         }
         scanQueue.async { [weak self] in
-            let found = MenuBarScanner.sweep(apps) ?? []
+            let scan = MenuBarScanner.scan(apps)
+            let found = scan?.items ?? []
+            let folded = scan?.folded
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 items = found
+                let swept = Set(found.map(\.bundleID))
+                // MenuBarAgent busy (applying an allowlist): keep the last answer rather
+                // than dropping folded apps from the list until the next scan.
+                unscannedOwners = (folded ?? unscannedOwners).subtracting(swept)
                 isScanning = false
-                let owners = Set(found.map(\.bundleID))
+                let owners = swept.union(unscannedOwners)
                 if !iconless.isDisjoint(with: owners) {
                     iconless.subtract(owners)
                     prefs.iconless = iconless
@@ -812,11 +822,14 @@ final class CubbyController {
         let ranks = Dictionary(appOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         let rank = { (bundleID: String) in ranks[bundleID] ?? ranks.count }
 
-        // Apps with status items, plus hidden running apps whose items we cannot see
-        // right now, plus hidden apps that are not running: anything in the cubby can
-        // always be seen and taken out again.
+        // Apps with status items (also those folded behind macOS's overflow arrow), plus
+        // hidden running apps whose items we cannot see right now, plus hidden apps that
+        // are not running: anything in the cubby can always be seen and taken out again.
         var entries: [String: AppEntry] = [:]
-        let owners = items.map { ($0.bundleID, $0.pid) }
+        let folded = info.values.compactMap { app in
+            app.bundleIdentifier.flatMap { unscannedOwners.contains($0) ? ($0, app.processIdentifier) : nil }
+        }
+        let owners = items.map { ($0.bundleID, $0.pid) } + folded
         let hiddenRunning = info.values.compactMap { app in
             app.bundleIdentifier.flatMap { hidden.contains($0) ? ($0, app.processIdentifier) : nil }
         }

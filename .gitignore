@@ -10,6 +10,9 @@ build/
 xcuserdata/
 DerivedData/
 
+# Claude Code local files (worktrees, launch config)
+.claude/
+
 # Signing material and local secrets: never commit these
 *.p12
 *.p8

@@ -42,6 +42,7 @@ Too many menu bar icons, or some stuck behind the notch? CapyBar hides the ones 
 - **One permission.** Accessibility only. No Screen Recording, no Input Monitoring.
 - **Nothing gets stuck.** Quit CapyBar and every icon is back.
 - **Stays put.** Icons stay hidden after sleep, restarts and app updates.
+- **The clock still works.** Click it and Notification Center opens, as always.
 
 ## Features
 
@@ -90,9 +91,9 @@ Only Accessibility. No Screen Recording, no Input Monitoring.
 </details>
 
 <details>
-<summary><b>Why do hidden icons show while Notification Center is open?</b></summary>
+<summary><b>Does clicking the clock still open Notification Center?</b></summary>
 
-macOS 27 puts tight limits on what apps can do with the menu bar, and while icons are hidden it blocks Notification Center. Showing them while it is open is the only way to keep it working. A two-finger swipe from the right edge of the trackpad opens it without showing them.
+Yes, but your hidden icons show while it is open. macOS 27 blocks Notification Center while icons are hidden, so CapyBar brings them back until you close it. A two-finger swipe from the right edge of the trackpad opens it without showing them.
 </details>
 
 <details>

@@ -84,7 +84,7 @@ final class Updater {
                 You have \(installed). Download the new version and open it: it replaces \
                 this one in Applications.
                 """
-            alert.addButton(withTitle: "Download…")
+            alert.addButton(withTitle: "Download")
             alert.addButton(withTitle: "Later")
             if alert.runModal() == .alertFirstButtonReturn { openDownloadPage() }
         case .success:

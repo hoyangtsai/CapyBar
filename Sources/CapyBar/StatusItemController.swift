@@ -268,7 +268,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         let updater = Updater.shared
         if let update = updater.available {
             menu.addItem(
-                withTitle: "Download CapyBar \(update.version)…", action: #selector(downloadUpdate), keyEquivalent: ""
+                withTitle: "Download CapyBar \(update.version)", action: #selector(downloadUpdate), keyEquivalent: ""
             ).target = self
         } else {
             let item = menu.addItem(
@@ -280,6 +280,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Uninstall CapyBar…", action: #selector(uninstallChosen), keyEquivalent: "")
             .target = self
+        // Apart from Quit, so a slip from the frequent item never lands on the rare one.
+        menu.addItem(.separator())
         menu.addItem(
             withTitle: "Quit CapyBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         // Let the system place the menu under the status item. A manual popUp(at:) from
@@ -315,7 +317,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         alert.alertStyle = .warning
         alert.messageText = "Uninstall CapyBar?"
         alert.informativeText = "All icons come back to the menu bar. CapyBar and its settings move to the Trash."
-        alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
+        // No default button, so Return can't trash the app by accident; Esc still cancels.
+        let trash = alert.addButton(withTitle: "Move to Trash")
+        trash.hasDestructiveAction = true
+        trash.keyEquivalent = ""
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task {

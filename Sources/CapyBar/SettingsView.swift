@@ -44,46 +44,36 @@ struct SettingsSection: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: 8) {
             OptionGroup("Hiding") {
-                SwitchRow(isOn: $controller.hideNewApps) {
-                    Text("Hide new apps")
-                }
-                .help("Hide a newly installed app’s icon the first time it appears")
+                SwitchRow("Hide new apps", isOn: $controller.hideNewApps)
+                    .help("Hide a newly installed app’s icon the first time it appears")
                 CardDivider()
-                SwitchRow(isOn: $controller.showsNotRunningApps) {
-                    Text("Keep apps that aren’t running")
-                }
-                .help("Keep hidden apps that aren’t running in this panel, greyed out; click one to open it")
+                SwitchRow("Keep apps that aren’t running", isOn: $controller.showsNotRunningApps)
+                    .help("Keep hidden apps that aren’t running in this panel, greyed out; click one to open it")
             }
             OptionGroup("Panel") {
                 ShortcutRow(controller: controller)
                 CardDivider()
-                SwitchRow(isOn: $controller.showsVPNStatus) {
-                    Text("VPN status")
-                }
-                .help(
-                    """
-                    Add a shield to the capybara while a VPN is connected, and a row under the \
-                    icons that opens the VPN app’s menu. CapyBar reads this from macOS; nothing is sent.
-                    """)
+                SwitchRow("VPN status", isOn: $controller.showsVPNStatus)
+                    .help(
+                        """
+                        Add a shield to the capybara while a VPN is connected, and a row under the \
+                        icons that opens the VPN app’s menu. CapyBar reads this from macOS; nothing is sent.
+                        """)
             }
             OptionGroup("General") {
-                SwitchRow(isOn: openAtLogin) {
-                    Text("Open at login")
-                }
-                .disabled(!controller.canHide)
-                .help(
-                    controller.canHide
-                        ? "Start CapyBar when you log in, so hidden icons stay hidden after a restart"
-                        : "Available once CapyBar is in the Applications folder")
+                SwitchRow("Open at login", isOn: openAtLogin)
+                    .disabled(!controller.canHide)
+                    .help(
+                        controller.canHide
+                            ? "Start CapyBar when you log in, so hidden icons stay hidden after a restart"
+                            : "Available once CapyBar is in the Applications folder")
                 CardDivider()
-                SwitchRow(isOn: checksForUpdates) {
-                    Text("Check for updates")
-                }
-                .help(
-                    """
-                    Once a day, download a small file from GitHub with the newest version number. \
-                    Nothing about you or your apps is sent.
-                    """)
+                SwitchRow("Check for updates", isOn: checksForUpdates)
+                    .help(
+                        """
+                        Once a day, download a small file from GitHub with the newest version number. \
+                        Nothing about you or your apps is sent.
+                        """)
                 if controller.loginItemNeedsApproval {
                     HStack(spacing: 4) {
                         Text("Allow CapyBar in Login Items to finish.")
@@ -146,7 +136,7 @@ private struct AppRow: View {
     @Binding var isHidden: Bool
 
     var body: some View {
-        SwitchRow(isOn: $isHidden) {
+        SwitchRow(entry.isRunning ? entry.name : "\(entry.name), not running", isOn: $isHidden) {
             Image(systemName: "line.3.horizontal")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
@@ -412,20 +402,35 @@ private struct CardDivider: View {
 }
 
 /// Label on the left, switch pinned to the right edge, so every switch lines up.
+/// `name` is what VoiceOver reads for the switch; the label beside it is only drawn.
 private struct SwitchRow<Label: View>: View {
+    let name: String
     @Binding var isOn: Bool
     @ViewBuilder var label: Label
 
+    init(_ name: String, isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {
+        self.name = name
+        _isOn = isOn
+        self.label = label()
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            label
+            label.accessibilityHidden(true)
             Spacer(minLength: 8)
             // The section's controlSize does not reach a switch, and a full-size one is
             // taller than the 20 pt app icon beside it.
-            Toggle("", isOn: $isOn)
+            Toggle(name, isOn: $isOn)
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .controlSize(.mini)
         }
+    }
+}
+
+extension SwitchRow where Label == Text {
+    /// A row whose label is just its name.
+    init(_ name: String, isOn: Binding<Bool>) {
+        self.init(name, isOn: isOn) { Text(name) }
     }
 }

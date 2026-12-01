@@ -54,6 +54,14 @@ Set a shortcut in Options (behind the gear) and CapyBar opens ready to search. T
   <img src="docs/keyboard.gif" width="480" alt="The shortcut opens the panel with the search field ready. The arrow keys move between hidden icons. Typing “slack” narrows the panel down to Slack.">
 </p>
 
+### Change settings without the mouse
+
+<kbd>Tab</kbd> moves on to the gear and the settings. <kbd>Space</kbd> switches a row, <kbd>⌥</kbd><kbd>↑</kbd> <kbd>⌥</kbd><kbd>↓</kbd> move an app.
+
+<p align="center">
+  <img src="docs/keyboard-settings.gif" width="360" alt="Tab moves from the icons to the gear and opens settings. The arrow keys pick a row on the Options tab and Space turns VPN status off. On the Apps tab Space hides and shows apps. Typing “cl” finds Claude.">
+</p>
+
 ### See your VPN at a glance
 
 When a VPN is on, the capybara wears a small shield. The VPN sits under the hidden icons in the panel, even if its own icon is hidden.

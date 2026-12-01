@@ -203,7 +203,8 @@ private struct TipsButton: View {
                     tip("← → ↑ ↓", "Choose an icon")
                     tip("Return", "Open its menu")
                     tip("Esc", "Clear search, then close CapyBar")
-                    tip("Right-click", "More, like Show All Icons")
+                    tip("Right-click an icon", "Its right-click menu")
+                    tip("Right-click CapyBar", "More, like Show All Icons")
                 }
                 if hotkey == nil {
                     Text("Set a keyboard shortcut in Options to open CapyBar from any app.")

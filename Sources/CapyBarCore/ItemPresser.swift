@@ -45,7 +45,8 @@ package protocol PressEnvironment: AnyObject {
     )
         -> Set<CGWindowID>
     func safeClickPoint(_ item: MenuBarItem) -> CGPoint?
-    func click(at point: CGPoint) -> Bool
+    /// `secondary` is a right click.
+    func click(at point: CGPoint, secondary: Bool) -> Bool
     func waitUntilClosed(_ windows: Set<CGWindowID>, pid: pid_t)
 }
 
@@ -89,23 +90,30 @@ public final class ItemPresser: Sendable {
 
     public init() {}
 
-    /// Call right after the item's app has been revealed.
+    /// Call right after the item's app has been revealed. `secondary` asks for the item's
+    /// right-click menu.
     public func press(
         _ item: MenuBarItem,
         preferred: PressMethod,
+        secondary: Bool = false,
         completion: @escaping @MainActor @Sendable (PressOutcome) -> Void
     ) {
         queue.async {
-            let outcome = Self.run(item, preferred: preferred, env: SystemPressEnvironment())
+            let outcome = Self.run(item, preferred: preferred, secondary: secondary, env: SystemPressEnvironment())
             Task { @MainActor in completion(outcome) }
         }
     }
 
     // MARK: - Decision logic (on `queue`)
 
-    package static func run(_ item: MenuBarItem, preferred: PressMethod, env: any PressEnvironment) -> PressOutcome {
+    package static func run(
+        _ item: MenuBarItem, preferred: PressMethod, secondary: Bool = false, env: any PressEnvironment
+    ) -> PressOutcome {
         guard env.isSameApp(item), let drawn = env.waitUntilDrawn(item) else { return .notDrawn }
-        let methods: [PressMethod] = preferred == .click ? [.click, .accessibility] : [.accessibility, .click]
+        // A right click has no Accessibility form that reaches a status item, so it is a
+        // real click. An app that ignores it still opens its menu the usual way after.
+        var attempts: [Attempt] = preferred == .click ? [.click, .accessibility] : [.accessibility, .click]
+        if secondary { attempts.insert(.secondaryClick, at: 0) }
         // One snapshot for all attempts, so a window opened late by the first attempt
         // still counts as new during the second.
         let before = env.windowSnapshot(item.pid)
@@ -113,17 +121,24 @@ public final class ItemPresser: Sendable {
             env.menuWindows(item.pid, anchor: drawn.frame, excluding: before, timeout: timeout)
         }
 
-        for (attempt, method) in methods.enumerated() {
+        for (attempt, method) in attempts.enumerated() {
             // Something may have opened late from the previous attempt: never press again
             // on top of it (a second press would close it).
             if attempt > 0 {
                 let late = menuWindows(0)
                 if !late.isEmpty {
                     env.waitUntilClosed(late, pid: item.pid)
-                    return .finished(methods[attempt - 1])
+                    return .finished(attempts[attempt - 1].method)
                 }
             }
             switch method {
+            case .secondaryClick:
+                guard let point = env.safeClickPoint(item), env.click(at: point, secondary: true) else { continue }
+                let opened = menuWindows(openTimeout)
+                if !opened.isEmpty {
+                    env.waitUntilClosed(opened, pid: item.pid)
+                    return .finished(.click)
+                }
             case .accessibility:
                 let (success, elapsed) = env.axPress(drawn)
                 let blocked = elapsed >= menuTrackingThreshold
@@ -139,7 +154,7 @@ public final class ItemPresser: Sendable {
                 if blocked { return success ? .finished(.accessibility) : .noResponse }
                 if !success { continue }
             case .click:
-                guard let point = env.safeClickPoint(item), env.click(at: point) else { continue }
+                guard let point = env.safeClickPoint(item), env.click(at: point, secondary: false) else { continue }
                 let opened = menuWindows(openTimeout)
                 if !opened.isEmpty {
                     env.waitUntilClosed(opened, pid: item.pid)
@@ -148,6 +163,12 @@ public final class ItemPresser: Sendable {
             }
         }
         return .noResponse
+    }
+
+    private enum Attempt {
+        case accessibility, click, secondaryClick
+
+        var method: PressMethod { self == .accessibility ? .accessibility : .click }
     }
 
     // MARK: - System helpers (used by SystemPressEnvironment)
@@ -307,16 +328,18 @@ public final class ItemPresser: Sendable {
         }
     }
 
-    /// Posts a plain left click at `point` (global, top-left origin) from a private event
-    /// source, so modifier keys the user is holding do not leak into it, then puts the
-    /// cursor back.
-    static func click(at point: CGPoint) -> Bool {
+    /// Posts a plain left (or right) click at `point` (global, top-left origin) from a
+    /// private event source, so modifier keys the user is holding do not leak into it,
+    /// then puts the cursor back.
+    static func click(at point: CGPoint, secondary: Bool) -> Bool {
         let source = CGEventSource(stateID: .privateState)
+        let (downType, upType, button): (CGEventType, CGEventType, CGMouseButton) =
+            secondary ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
         guard
             let down = CGEvent(
-                mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+                mouseEventSource: source, mouseType: downType, mouseCursorPosition: point, mouseButton: button),
             let up = CGEvent(
-                mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+                mouseEventSource: source, mouseType: upType, mouseCursorPosition: point, mouseButton: button)
         else { return false }
         for event in [down, up] {
             event.flags = []
@@ -357,7 +380,7 @@ final class SystemPressEnvironment: PressEnvironment {
 
     func safeClickPoint(_ item: MenuBarItem) -> CGPoint? { ItemPresser.safeClickPoint(item) }
 
-    func click(at point: CGPoint) -> Bool { ItemPresser.click(at: point) }
+    func click(at point: CGPoint, secondary: Bool) -> Bool { ItemPresser.click(at: point, secondary: secondary) }
 
     func waitUntilClosed(_ windows: Set<CGWindowID>, pid: pid_t) {
         ItemPresser.waitUntilClosed(windows, pid: pid)

@@ -11,7 +11,7 @@ import SwiftUI
 struct PanelView: View {
     let controller: CubbyController
     /// Opens the entry's menu, or starts its app when it is not running.
-    let open: (CubbyController.PanelEntry) -> Void
+    let open: (CubbyController.PanelEntry, Bool) -> Void
     let openVPN: () -> Void
 
     var body: some View {
@@ -171,7 +171,7 @@ extension View {
 /// the icon under the pointer gets a faint plate.
 private struct IconGrid: View {
     let controller: CubbyController
-    let open: (CubbyController.PanelEntry) -> Void
+    let open: (CubbyController.PanelEntry, Bool) -> Void
     @State private var hovered: String?
 
     var body: some View {
@@ -185,7 +185,7 @@ private struct IconGrid: View {
             FlowLayout(spacing: 4) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { position, entry in
                     Button {
-                        open(entry)
+                        open(entry, false)
                     } label: {
                         ItemIcon(icon: entry.icon)
                             .grayscale(entry.isRunning ? 0 : 1)
@@ -203,8 +203,13 @@ private struct IconGrid: View {
                             hovered = nil
                         }
                     }
+                    // A right click (or Control-click) opens the item's own right-click menu,
+                    // as it would in the menu bar.
+                    .overlay(SecondaryClickCatcher { open(entry, true) })
                     .help(entry.isRunning ? entry.title : "\(entry.title). Click to open it.")
                     .accessibilityLabel(entry.title)
+                    // VoiceOver's "show menu" (VO-Shift-M) is its right click.
+                    .accessibilityAction(.showMenu) { open(entry, true) }
                 }
             }
         }
@@ -215,6 +220,37 @@ private struct IconGrid: View {
     private func plate(_ entry: CubbyController.PanelEntry, at position: Int) -> Color {
         if controller.navigator.selection == position { return .accentColor.opacity(0.3) }
         return hovered == entry.id && !controller.isBusy ? .primary.opacity(0.08) : .clear
+    }
+}
+
+/// Takes right clicks and Control-clicks and lets every other click through to the view
+/// below it. SwiftUI buttons on macOS ignore the right mouse button.
+private struct SecondaryClickCatcher: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> CatcherView { CatcherView() }
+    func updateNSView(_ view: CatcherView, context: Context) { view.action = action }
+
+    final class CatcherView: NSView {
+        var action: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent, Self.isSecondary(event) else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func rightMouseDown(with event: NSEvent) {}
+        override func rightMouseUp(with event: NSEvent) { action?() }
+        override func mouseDown(with event: NSEvent) {}
+        override func mouseUp(with event: NSEvent) { action?() }
+
+        static func isSecondary(_ event: NSEvent) -> Bool {
+            switch event.type {
+            case .rightMouseDown, .rightMouseUp: true
+            case .leftMouseDown, .leftMouseUp: event.modifierFlags.contains(.control)
+            default: false
+            }
+        }
     }
 }
 

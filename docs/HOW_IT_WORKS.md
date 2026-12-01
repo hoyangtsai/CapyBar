@@ -10,7 +10,7 @@ MenuBarAgent matches allowlisted apps by bundle ID through LaunchServices, so Ca
 
 ## Opening a hidden item
 
-To open a hidden item, CapyBar briefly adds its app back to the allowlist, waits for the icon to appear and presses it through Accessibility (`AXPress`), falling back to a real click if the app doesn't respond. When the menu closes, the icon is hidden again.
+To open a hidden item, CapyBar briefly adds its app back to the allowlist, waits for the icon to appear and presses it through Accessibility (`AXPress`), falling back to a real click if the app doesn't respond. A right click on a hidden icon sends a real right click instead, so the app's own right-click menu opens; an app that ignores it opens its usual menu. When the menu closes, the icon is hidden again.
 
 The panel shows app icons, not captures of the menu bar glyphs, so CapyBar never needs Screen Recording.
 

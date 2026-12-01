@@ -21,17 +21,18 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var previousApp: NSRunningApplication?
     /// Watches key-downs while the panel is open (see `panelKey`).
     private var keyMonitor: Any?
-    private let openEntry: (CubbyController.PanelEntry) -> Void
+    /// Opens an entry; `true` for a right click (see `CubbyController.open`).
+    private let openEntry: (CubbyController.PanelEntry, Bool) -> Void
 
     init(controller: CubbyController) {
         self.controller = controller
         var close: (() -> Void)?
-        openEntry = { entry in
+        openEntry = { entry, secondary in
             close?()
             // Mark the panel closed now: AppKit may report the close after `open` has
             // already posted why it failed, which must wait for the panel, not vanish.
             controller.panelClosed()
-            controller.open(entry)
+            controller.open(entry, secondary: secondary)
         }
         super.init()
         close = { [weak self] in self?.popover.performClose(nil) }
@@ -152,7 +153,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             return true
         case .open(let index):
             if controller.panelEntries.indices.contains(index), !controller.isBusy {
-                openEntry(controller.panelEntries[index])
+                openEntry(controller.panelEntries[index], false)
             }
             return true
         case .close:

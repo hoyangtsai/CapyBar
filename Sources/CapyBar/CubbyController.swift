@@ -920,13 +920,14 @@ final class CubbyController {
 
     // MARK: - Opening a hidden item
 
-    /// What a click on a panel entry does.
-    func open(_ entry: PanelEntry) {
+    /// What a click on a panel entry does. `secondary` (a right click) asks for the
+    /// item's right-click menu; an app not running just launches either way.
+    func open(_ entry: PanelEntry, secondary: Bool = false) {
         lastClick = .now
         if let item = entry.item {
-            open(item)
+            open(item, secondary: secondary)
         } else if let pid = entry.pid {
-            openUnscanned(bundleID: entry.bundleID, pid: pid)
+            openUnscanned(bundleID: entry.bundleID, pid: pid, secondary: secondary)
         } else {
             launch(entry.bundleID)
         }
@@ -934,7 +935,7 @@ final class CubbyController {
 
     /// A hidden app whose icon was never laid out: reveal it, wait until its status
     /// items show up in Accessibility, then open the first one like any other item.
-    private func openUnscanned(bundleID: String, pid: pid_t) {
+    private func openUnscanned(bundleID: String, pid: pid_t, secondary: Bool) {
         guard !isBusy else { return }
         // A reveal sent while lifted for the clock would wait for Notification Center.
         restoreAfterClock()
@@ -951,12 +952,12 @@ final class CubbyController {
         isBusy = true
         notes.clearReport()
         revealed.insert(bundleID)
-        apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid) }
+        apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid, secondary: secondary) }
     }
 
     /// Waits until the revealed app's status items show up, then opens the first one. An
     /// icon macOS folded behind its overflow arrow gets one more try with room made.
-    private func waitForUnscanned(bundleID: String, pid: pid_t) {
+    private func waitForUnscanned(bundleID: String, pid: pid_t, secondary: Bool) {
         let timeout = Self.revealTimeout
         revealQueue.async { [weak self] in
             let found = MenuBarScanner.waitForItems(pid: pid, bundleID: bundleID, timeout: timeout)
@@ -965,15 +966,16 @@ final class CubbyController {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard let first = found.first, Self.isRunning(bundleID, pid: pid) else {
-                    missedIcon(bundleID: bundleID, pid: pid, hasSlot: hasSlot)
+                    missedIcon(bundleID: bundleID, pid: pid, hasSlot: hasSlot, secondary: secondary)
                     return
                 }
                 // Now that the icons exist, the cubby lists them one by one.
                 items.removeAll { $0.pid == pid }
                 items.append(contentsOf: found)
                 rebuildEntries()
-                presser.press(first, preferred: prefs.preferredMethod(for: bundleID)) { [weak self] outcome in
-                    self?.finishOpen(first, outcome)
+                presser.press(first, preferred: prefs.preferredMethod(for: bundleID), secondary: secondary) {
+                    [weak self] outcome in
+                    self?.finishOpen(first, outcome, secondary: secondary)
                 }
             }
         }
@@ -983,7 +985,7 @@ final class CubbyController {
     /// none at all, so it leaves the cubby. A menu-bar-only app exists for its icon, so it
     /// stays: this was more likely a slow app. A folded icon stays too, after one more try
     /// with every other icon hidden.
-    private func missedIcon(bundleID: String, pid: pid_t, hasSlot: Bool) {
+    private func missedIcon(bundleID: String, pid: pid_t, hasSlot: Bool, secondary: Bool) {
         guard let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == bundleID else {
             endReveal(bundleID)
             rebuildEntries()
@@ -992,7 +994,7 @@ final class CubbyController {
         let missing = Allowlist.missingIcon(isDockApp: app.activationPolicy == .regular, hasSlot: hasSlot)
         if Allowlist.makesRoom(for: missing, madeRoom: roomFor != nil) {
             roomFor = bundleID
-            apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid) }
+            apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid, secondary: secondary) }
             return
         }
         endReveal(bundleID)
@@ -1021,7 +1023,7 @@ final class CubbyController {
     }
 
     /// Reveals the item's app for a moment, opens its menu, hides it again once closed.
-    func open(_ item: MenuBarItem) {
+    func open(_ item: MenuBarItem, secondary: Bool = false) {
         guard !isBusy else { return }
         restoreAfterClock()
         guard isTrusted else {
@@ -1033,14 +1035,15 @@ final class CubbyController {
         revealed.insert(item.bundleID)
         apply { [weak self] in
             guard let self else { return }
-            presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID)) { [weak self] outcome in
-                self?.finishOpen(item, outcome)
+            presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID), secondary: secondary) {
+                [weak self] outcome in
+                self?.finishOpen(item, outcome, secondary: secondary)
             }
         }
     }
 
     /// An item that was not drawn gets one more try with every other icon hidden.
-    private func finishOpen(_ item: MenuBarItem, _ outcome: PressOutcome) {
+    private func finishOpen(_ item: MenuBarItem, _ outcome: PressOutcome, secondary: Bool) {
         let app = NSRunningApplication(processIdentifier: item.pid)
         let isSameApp = app?.bundleIdentifier == item.bundleID
         let isResolvedCopy = Self.isResolvedCopy(bundleID: item.bundleID, at: app?.bundleURL)
@@ -1050,8 +1053,9 @@ final class CubbyController {
             roomFor = item.bundleID
             apply { [weak self] in
                 guard let self else { return }
-                presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID)) { [weak self] outcome in
-                    self?.finishOpen(item, outcome)
+                presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID), secondary: secondary) {
+                    [weak self] outcome in
+                    self?.finishOpen(item, outcome, secondary: secondary)
                 }
             }
             return
@@ -1059,7 +1063,8 @@ final class CubbyController {
         endReveal(item.bundleID)
         switch outcome {
         case .finished(let method):
-            prefs.setPreferredMethod(method, for: item.bundleID)
+            // A right click says nothing about how a left click opens this app.
+            if !secondary { prefs.setPreferredMethod(method, for: item.bundleID) }
         case .notDrawn:
             let app = NSRunningApplication(processIdentifier: item.pid)
             let name = Self.appName(item.bundleID)

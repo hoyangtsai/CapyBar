@@ -346,12 +346,6 @@ private func clockCloseTests() {
     }
     do {
         let fake = FakeClock()
-        fake.bannerWindows = [9]
-        fake.controlsReadable = false
-        check(ClockEngine(env: fake).isPanelOpen(), "unreadable windows count as the panel, so it is never reopened")
-    }
-    do {
-        let fake = FakeClock()
         fake.panelOpenFor = 0.6
         let engine = ClockEngine(env: fake)
         // A lasting alert pops up with the panel, in a window of its own, and stays.

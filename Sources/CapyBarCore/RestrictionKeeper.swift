@@ -64,8 +64,7 @@ public final class RestrictionKeeper {
     /// over a newer one.
     private var generation = 0
 
-    /// Resends made so far, and the outcome of the last one; for tests and diagnostics.
-    public private(set) var resendCount = 0
+    /// The outcome of the last resend; for tests and diagnostics.
     public private(set) var lastOutcome: Outcome?
 
     public enum Outcome: Equatable, Sendable {
@@ -125,7 +124,6 @@ public final class RestrictionKeeper {
             guard let self, self.generation == generation else { return }
             waiting = nil
             guard isWanted() else { return }
-            resendCount += 1
             logger.info("\(trigger.rawValue, privacy: .public): resend attempt \(attempt, privacy: .public)")
             resend { [weak self] accepted in
                 self?.finished(trigger, attempt: attempt, generation: generation, accepted: accepted)

@@ -75,8 +75,6 @@ final class CubbyController {
     @ObservationIgnored var onTrustGranted: (() -> Void)?
     /// Makes the panel take keystrokes (set by the status item, which owns the panel).
     @ObservationIgnored var takeKeyboard: (() -> Void)?
-    /// Closes the panel (set by the status item).
-    @ObservationIgnored var closePanel: (() -> Void)?
     /// Opens the panel (set by the status item), to show why a click on an icon failed.
     @ObservationIgnored var showPanel: (() -> Void)?
     /// Called when the shortcut changes, so the status item's tooltip can show it.
@@ -773,7 +771,6 @@ final class CubbyController {
         refreshLoginItem()
         let trusted = MenuBarScanner.isTrusted
         if trusted != isTrusted { isTrusted = trusted }
-        if !isTrusted { watchForTrust() }
         guard isTrusted, !isScanning else { return }
         isScanning = true
         let own = ownID

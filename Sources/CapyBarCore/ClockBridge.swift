@@ -345,16 +345,6 @@ package final class ClockEngine: @unchecked Sendable {
         return true
     }
 
-    /// The panel's own window still up, or a window showing Edit Widgets. Unreadable
-    /// counts as open, so a press never reopens it.
-    package func isPanelOpen() -> Bool {
-        let windows = env.centerWindows()
-        panelWindows.formIntersection(windows)
-        guard !windows.isEmpty else { return false }
-        if !panelWindows.isEmpty { return true }
-        return env.showsPanelControls() ?? true
-    }
-
     private func waitForPanel(excluding before: Set<CGWindowID>) -> Bool {
         let deadline = env.now() + Self.panelTimeout
         while env.now() < deadline {

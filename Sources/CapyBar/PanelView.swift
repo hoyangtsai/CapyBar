@@ -144,7 +144,6 @@ private struct GearButton: View {
                 ProgressView().controlSize(.mini)
             }
         }
-        .alignmentGuide(.panelFirstRow) { $0[.top] + PanelMetrics.cell / 2 }
     }
 }
 
@@ -512,7 +511,7 @@ private struct Caret: View {
 private struct Notice<Action: View>: View {
     let symbol: String
     let title: String
-    var detail: String?
+    let detail: String
     @ViewBuilder var action: Action
 
     var body: some View {
@@ -525,13 +524,11 @@ private struct Notice<Action: View>: View {
                 .font(.headline)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if let detail {
-                Text(detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(detail)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             action.padding(.top, 4)
         }
         .frame(maxWidth: .infinity)

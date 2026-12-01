@@ -54,7 +54,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
         HotkeyCenter.shared.onPress = { [weak self] in self?.hotkeyPressed() }
         controller.takeKeyboard = { [weak self] in self?.takeKeyboard() }
-        controller.closePanel = { [weak self] in self?.popover.performClose(nil) }
         controller.showPanel = { [weak self] in self?.showReason() }
         controller.onHotkeyChange = { [weak self] in self?.updateToolTip() }
         controller.onVPNChange = { [weak self] in self?.vpnChanged() }
@@ -243,11 +242,11 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         if isRightClick {
             showMenu(from: sender)
         } else {
-            togglePopover(sender)
+            togglePopover()
         }
     }
 
-    private func togglePopover(_ button: NSStatusBarButton) {
+    private func togglePopover() {
         if popover.isShown {
             popover.performClose(nil)
             return

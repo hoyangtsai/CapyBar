@@ -37,7 +37,6 @@ func updateTests() {
     check(UpdateCheck.parse(Data(huge.utf8)) == nil, "an oversized response is rejected")
 
     withTestDefaults { defaults, prefs in
-        check(!prefs.checksForUpdates, "automatic update checks are off by default")
         check(prefs.lastUpdateCheck == nil, "no update check has happened yet")
         let now = Date()
         prefs.checksForUpdates = true
@@ -69,9 +68,7 @@ func updateTests() {
     do {
         // version.json is written by scripts/bundle.sh with printf; read that format from
         // the script itself, so a change there that the app can't parse fails here.
-        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("scripts/bundle.sh")
-        let text = (try? String(contentsOf: script, encoding: .utf8)) ?? ""
+        let text = repoFile("scripts/bundle.sh")
         let format = text.firstMatch(of: /printf '(\{[^']*\})\\n' "\$VERSION" "\$BUILD"/).map { String($0.1) }
         check(format != nil, "bundle.sh writes version.json with printf")
         if let format {

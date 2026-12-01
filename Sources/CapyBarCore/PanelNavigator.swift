@@ -200,16 +200,17 @@ public enum PanelKeyRoute: Equatable, Sendable {
             self = .passThrough
             return
         }
+        typealias Code = KeyCombo.KeyCode
         switch keyCode {
-        case 126: self = .key(.up)
-        case 125: self = .key(.down)
-        case 123: self = .key(.left)
-        case 124: self = .key(.right)
-        case 36, 76: self = .key(.returnKey)
-        case 53: self = .key(.escape)
-        case 51: self = .key(.deleteBackward)
-        // Tab, forward delete, Home/End, Page Up/Down, F-keys: nothing here.
-        case 48, 117, 115, 119, 116, 121, 114: self = .passThrough
+        case Code.upArrow: self = .key(.up)
+        case Code.downArrow: self = .key(.down)
+        case Code.leftArrow: self = .key(.left)
+        case Code.rightArrow: self = .key(.right)
+        case Code.returnKey, Code.keypadEnter: self = .key(.returnKey)
+        case Code.escape: self = .key(.escape)
+        case Code.delete: self = .key(.deleteBackward)
+        // Tab, forward delete, Home/End, Page Up/Down, Help, F-keys: nothing here.
+        case Code.tab, Code.forwardDelete, 115, 119, 116, 121, 114: self = .passThrough
         case _ where KeyCombo.functionKeys.contains(keyCode): self = .passThrough
         default:
             // Function-key characters (arrows on other keyboards and the like) are in

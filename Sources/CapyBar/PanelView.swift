@@ -186,9 +186,7 @@ private struct IconGrid: View {
                     Button {
                         open(entry, false)
                     } label: {
-                        ItemIcon(icon: entry.icon)
-                            .grayscale(entry.isRunning ? 0 : 1)
-                            .opacity(entry.isRunning ? 1 : 0.5)
+                        ItemIcon(icon: entry.icon, isRunning: entry.isRunning)
                             .padding(PanelMetrics.iconPadding)
                             .background(plate(entry, at: position), in: RoundedRectangle(cornerRadius: 6))
                     }
@@ -586,21 +584,27 @@ private struct FlowLayout: Layout {
 
 /// The app's icon stands in for its menu bar icon: macOS 27 gives no way to get the
 /// real one without recording the screen.
-private struct ItemIcon: View {
+/// An app's icon, or a dashed placeholder; dimmed while the app isn't running.
+struct ItemIcon: View {
     let icon: NSImage?
+    var isRunning = true
+    var size = PanelMetrics.icon
 
     var body: some View {
-        if let icon {
-            Image(nsImage: icon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: PanelMetrics.icon, height: PanelMetrics.icon)
-        } else {
-            Image(systemName: "app.dashed")
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(.secondary)
-                .frame(width: PanelMetrics.icon, height: PanelMetrics.icon)
+        Group {
+            if let icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+            } else {
+                Image(systemName: "app.dashed")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.secondary)
+            }
         }
+        .frame(width: size, height: size)
+        .grayscale(isRunning ? 0 : 1)
+        .opacity(isRunning ? 1 : 0.5)
     }
 }

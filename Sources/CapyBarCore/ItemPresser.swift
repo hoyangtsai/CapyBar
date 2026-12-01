@@ -133,13 +133,6 @@ public final class ItemPresser: Sendable {
                 }
             }
             switch method {
-            case .secondaryClick:
-                guard let point = env.safeClickPoint(item), env.click(at: point, secondary: true) else { continue }
-                let opened = menuWindows(openTimeout)
-                if !opened.isEmpty {
-                    env.waitUntilClosed(opened, pid: item.pid)
-                    return .finished(.click)
-                }
             case .accessibility:
                 let (success, elapsed) = env.axPress(drawn)
                 let blocked = elapsed >= menuTrackingThreshold
@@ -154,8 +147,10 @@ public final class ItemPresser: Sendable {
                 // second press now would be wrong.
                 if blocked { return success ? .finished(.accessibility) : .noResponse }
                 if !success { continue }
-            case .click:
-                guard let point = env.safeClickPoint(item), env.click(at: point, secondary: false) else { continue }
+            case .click, .secondaryClick:
+                guard let point = env.safeClickPoint(item),
+                    env.click(at: point, secondary: method == .secondaryClick)
+                else { continue }
                 let opened = menuWindows(openTimeout)
                 if !opened.isEmpty {
                     env.waitUntilClosed(opened, pid: item.pid)
@@ -255,12 +250,13 @@ public final class ItemPresser: Sendable {
     }
 
     static func isMenuBarAgent(_ pid: pid_t) -> Bool {
-        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.MenuBarAgent"
+        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == MenuBarAgentWatch.bundleID
     }
 
     // MARK: - Windows (IDs, owner, layer and bounds only: no Screen Recording needed)
 
     struct WindowInfo {
+        let pid: pid_t
         let id: CGWindowID
         let layer: Int
         let bounds: CGRect
@@ -271,17 +267,21 @@ public final class ItemPresser: Sendable {
     }
 
     static func windows(of pid: pid_t) -> [WindowInfo] {
+        onScreenWindows().filter { $0.pid == pid }
+    }
+
+    static func onScreenWindows() -> [WindowInfo] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
         else { return [] }
         return list.compactMap { info in
-            guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
-                let id = info[kCGWindowNumber as String] as? CGWindowID
+            // Keys every window record has; a record without them is skipped.
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                let id = info[kCGWindowNumber as String] as? CGWindowID,
+                let layer = info[kCGWindowLayer as String] as? Int,
+                let bounds = (info[kCGWindowBounds as String] as? NSDictionary)
+                    .flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) })
             else { return nil }
-            let layer = info[kCGWindowLayer as String] as? Int ?? 0
-            let bounds =
-                (info[kCGWindowBounds as String] as? NSDictionary)
-                .flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } ?? .null
-            return WindowInfo(id: id, layer: layer, bounds: bounds)
+            return WindowInfo(pid: pid, id: id, layer: layer, bounds: bounds)
         }
     }
 

@@ -12,5 +12,6 @@ func menuBarAgentWatchTests() {
         check(!watch.observe(200), "only once per new MenuBarAgent")
         var late = MenuBarAgentWatch(currentPID: nil)
         check(late.observe(300), "first MenuBarAgent after none at launch: resend")
+        check(!late.observe(300), "and only once")
     }
 }

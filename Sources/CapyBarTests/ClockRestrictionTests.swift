@@ -24,11 +24,7 @@ func clockRestrictionTests() {
         check(fake.alive == [1], "hidden again")
     }
     do {
-        let fake = FakeBackend()
-        let restriction = makeRestriction(fake)
-        restriction.apply(allowing: ["a"])
-        fake.reply(0)
-        _ = restriction.suspend()
+        let (fake, restriction) = liftedRestriction()
         let meanwhile = Outcome()
         restriction.apply(allowing: ["a", "b"], force: true, completion: meanwhile.record)
         check(fake.activations == 1, "an apply while lifted (a resend after wake, say) waits")
@@ -39,11 +35,7 @@ func clockRestrictionTests() {
         check(meanwhile.results == [nil], "the waiting caller gets the real answer")
     }
     do {
-        let fake = FakeBackend()
-        let restriction = makeRestriction(fake)
-        restriction.apply(allowing: ["a"])
-        fake.reply(0)
-        _ = restriction.suspend()
+        let (fake, restriction) = liftedRestriction()
         let meanwhile = Outcome()
         restriction.apply(allowing: ["a"], completion: meanwhile.record)
         restriction.clear()
@@ -52,11 +44,7 @@ func clockRestrictionTests() {
         check(fake.activations == 1 && fake.alive.isEmpty, "and resume after clear hides nothing")
     }
     do {
-        let fake = FakeBackend()
-        let restriction = makeRestriction(fake)
-        restriction.apply(allowing: ["a"])
-        fake.reply(0)
-        _ = restriction.suspend()
+        let (fake, restriction) = liftedRestriction()
         let resumed = Outcome()
         restriction.resume(completion: resumed.record)
         fake.reply(1, error: "refused")
@@ -64,21 +52,13 @@ func clockRestrictionTests() {
         check(fake.alive.isEmpty, "and fails open")
     }
     do {
-        let fake = FakeBackend()
-        let restriction = makeRestriction(fake)
-        restriction.apply(allowing: ["a"])
-        fake.reply(0)
-        _ = restriction.suspend()
+        let (fake, restriction) = liftedRestriction()
         restriction.clear()
         restriction.apply(allowing: ["a", "b"])
         check(fake.activations == 2 && fake.ids(of: 1) == ["a", "b"], "after a clear, apply sends at once")
     }
     do {
-        let fake = FakeBackend()
-        let restriction = makeRestriction(fake)
-        restriction.apply(allowing: ["a"])
-        fake.reply(0)
-        _ = restriction.suspend()
+        let (fake, restriction) = liftedRestriction()
         fake.isAvailable = false
         let resumed = Outcome()
         restriction.resume(completion: resumed.record)
@@ -86,4 +66,15 @@ func clockRestrictionTests() {
             resumed.results == [.unavailable] && !restriction.isSuspended,
             "resume without MenuBarAgent fails open")
     }
+}
+
+/// A confirmed restriction for ["a"], lifted for the clock.
+@MainActor
+private func liftedRestriction() -> (FakeBackend, Restriction) {
+    let fake = FakeBackend()
+    let restriction = makeRestriction(fake)
+    restriction.apply(allowing: ["a"])
+    fake.reply(0)
+    _ = restriction.suspend()
+    return (fake, restriction)
 }

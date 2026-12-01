@@ -612,9 +612,7 @@ final class CubbyController {
     private func send(force: Bool, completion: @escaping @MainActor (Restriction.Failure?) -> Void) {
         let running = runningBundleIDs
         guard wantsRestriction(running: running) else {
-            restriction.clear()
-            hidingProblem = nil  // nothing to hide, so nothing refused
-            updateClockBridge()
+            clearRestriction()
             completion(nil)
             return
         }
@@ -626,6 +624,13 @@ final class CubbyController {
             self?.updateClockBridge()
             completion(failure)
         }
+    }
+
+    /// Nothing to hide, so nothing refused either.
+    private func clearRestriction() {
+        restriction.clear()
+        hidingProblem = nil
+        updateClockBridge()
     }
 
     // MARK: - Clock
@@ -748,9 +753,7 @@ final class CubbyController {
         if !Allowlist.needsRestriction(
             running: running, hidden: hidden, revealed: revealed, roomFor: roomFor, ownBundleID: ownID)
         {
-            restriction.clear()
-            hidingProblem = nil
-            updateClockBridge()
+            clearRestriction()
         }
     }
 
@@ -912,22 +915,14 @@ final class CubbyController {
     /// A hidden app whose icon was never laid out: reveal it, wait until its status
     /// items show up in Accessibility, then open the first one like any other item.
     private func openUnscanned(bundleID: String, pid: pid_t, secondary: Bool) {
-        guard !isBusy else { return }
-        // A reveal sent while lifted for the clock would wait for Notification Center.
-        restoreAfterClock()
-        guard isTrusted else {
-            notes.post(.general("CapyBar needs Accessibility permission."))
-            return
-        }
+        guard canReveal() else { return }
         // The entry may be older than the last quit; never read another process's items
         // under this app's name.
         guard AppIdentity.isRunning(bundleID, pid: pid) else {
             rebuildEntries()
             return
         }
-        isBusy = true
-        notes.clearReport()
-        revealed.insert(bundleID)
+        beginReveal(bundleID)
         apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid, secondary: secondary) }
     }
 
@@ -949,10 +944,7 @@ final class CubbyController {
                 items.removeAll { $0.pid == pid }
                 items.append(contentsOf: found)
                 rebuildEntries()
-                presser.press(first, preferred: prefs.preferredMethod(for: bundleID), secondary: secondary) {
-                    [weak self] outcome in
-                    self?.finishOpen(first, outcome, secondary: secondary)
-                }
+                press(first, secondary: secondary)
             }
         }
     }
@@ -1000,21 +992,33 @@ final class CubbyController {
 
     /// Reveals the item's app for a moment, opens its menu, hides it again once closed.
     func open(_ item: MenuBarItem, secondary: Bool = false) {
-        guard !isBusy else { return }
+        guard canReveal() else { return }
+        beginReveal(item.bundleID)
+        apply { [weak self] in self?.press(item, secondary: secondary) }
+    }
+
+    /// Not while another reveal runs, and only with Accessibility.
+    private func canReveal() -> Bool {
+        guard !isBusy else { return false }
+        // A reveal sent while lifted for the clock would wait for Notification Center.
         restoreAfterClock()
         guard isTrusted else {
             notes.post(.general("CapyBar needs Accessibility permission."))
-            return
+            return false
         }
+        return true
+    }
+
+    private func beginReveal(_ bundleID: String) {
         isBusy = true
         notes.clearReport()
-        revealed.insert(item.bundleID)
-        apply { [weak self] in
-            guard let self else { return }
-            presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID), secondary: secondary) {
-                [weak self] outcome in
-                self?.finishOpen(item, outcome, secondary: secondary)
-            }
+        revealed.insert(bundleID)
+    }
+
+    private func press(_ item: MenuBarItem, secondary: Bool) {
+        presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID), secondary: secondary) {
+            [weak self] outcome in
+            self?.finishOpen(item, outcome, secondary: secondary)
         }
     }
 
@@ -1027,13 +1031,7 @@ final class CubbyController {
             after: outcome, isSameApp: isSameApp, isResolvedCopy: isResolvedCopy, madeRoom: roomFor != nil)
         {
             roomFor = item.bundleID
-            apply { [weak self] in
-                guard let self else { return }
-                presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID), secondary: secondary) {
-                    [weak self] outcome in
-                    self?.finishOpen(item, outcome, secondary: secondary)
-                }
-            }
+            apply { [weak self] in self?.press(item, secondary: secondary) }
             return
         }
         endReveal(item.bundleID)

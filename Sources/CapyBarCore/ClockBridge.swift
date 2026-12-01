@@ -783,7 +783,6 @@ final class ClockTap: @unchecked Sendable {
 /// The real restriction, clock and Notification Center.
 final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
 
-    static let menuBarAgentID = "com.apple.MenuBarAgent"
     static let clockID = "com.apple.menuextra.clock"
     static let notificationCenterID = "com.apple.notificationcenterui"
     static let panelControlID = "widget-editor-button"
@@ -850,10 +849,7 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
     }
 
     private var agent: AXUIElement? {
-        guard let pid = agentPID else { return nil }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, Self.messagingTimeout)
-        return app
+        agentPID.map { MenuBarScanner.application($0, timeout: Self.messagingTimeout) }
     }
 
     func clockFrames() -> [CGRect] {
@@ -862,7 +858,8 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
 
     /// bar > group > menu extra.
     func clockElements() -> [AXUIElement] {
-        guard let agent, let bar = MenuBarScanner.elementAttribute(agent, "AXExtrasMenuBar") else { return [] }
+        guard let agent, let bar = MenuBarScanner.elementAttribute(agent, MenuBarScanner.extrasMenuBar)
+        else { return [] }
         return MenuBarScanner.elementsAttribute(bar, kAXChildrenAttribute).flatMap { group in
             ([group] + MenuBarScanner.elementsAttribute(group, kAXChildrenAttribute)).filter {
                 MenuBarScanner.stringAttribute($0, kAXIdentifierAttribute) == Self.clockID
@@ -870,15 +867,11 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
         }
     }
 
-    var agentPID: pid_t? {
-        // A restarted agent's old entry can linger in the list for seconds, terminated.
-        NSRunningApplication.runningApplications(withBundleIdentifier: Self.menuBarAgentID)
-            .first { !$0.isTerminated }?.processIdentifier
-    }
+    var agentPID: pid_t? { MenuBarAgentWatch.currentPID() }
 
     func waitForMenuBarAgent() -> Bool {
         guard let agent else { return false }
-        return MenuBarScanner.elementAttribute(agent, "AXExtrasMenuBar") != nil
+        return MenuBarScanner.elementAttribute(agent, MenuBarScanner.extrasMenuBar) != nil
     }
 
     private var centerPIDs: Set<pid_t> {
@@ -888,34 +881,20 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
     }
 
     /// Owner, layer and bounds only: no Screen Recording needed.
-    private func windows(where include: (pid_t, Int, CGRect) -> Bool) -> Set<CGWindowID> {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
-        else { return [] }
-        return Set(
-            list.compactMap { info in
-                guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-                    let id = info[kCGWindowNumber as String] as? CGWindowID,
-                    let layer = info[kCGWindowLayer as String] as? Int,
-                    let bounds = (info[kCGWindowBounds as String] as? NSDictionary)
-                        .flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) }),
-                    include(pid, layer, bounds)
-                else { return nil }
-                return id
-            })
-    }
-
     func centerWindows() -> Set<CGWindowID> {
         let owners = centerPIDs
         let minimumHeight = (ItemPresser.activeDisplayBounds().map(\.height).min() ?? 0) / 2
         guard !owners.isEmpty, minimumHeight > 0 else { return [] }
-        return windows { pid, layer, bounds in owners.contains(pid) && layer >= 0 && bounds.height >= minimumHeight }
+        return Set(
+            ItemPresser.onScreenWindows()
+                .filter { owners.contains($0.pid) && $0.layer >= 0 && $0.bounds.height >= minimumHeight }
+                .map(\.id))
     }
 
     func showsPanelControls() -> Bool? {
         var readable = false
         for pid in centerPIDs {
-            let app = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(app, Self.messagingTimeout)
+            let app = MenuBarScanner.application(pid, timeout: Self.messagingTimeout)
             guard MenuBarScanner.rawAttribute(app, kAXWindowsAttribute) != nil else { continue }
             readable = true
             for window in MenuBarScanner.elementsAttribute(app, kAXWindowsAttribute)
@@ -938,7 +917,7 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
 
     func menusOpen() -> Bool {
         let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
-        return !windows { _, layer, _ in layer == level }.isEmpty
+        return ItemPresser.onScreenWindows().contains { $0.layer == level }
     }
 
     func releaseHeldPress() {

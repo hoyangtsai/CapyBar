@@ -94,9 +94,7 @@ public final class RestrictionKeeper {
 
     /// A newer trigger replaces a resend still waiting: one resend covers both.
     public func trigger(_ trigger: Trigger) {
-        generation += 1
-        waiting?.cancel()
-        waiting = nil
+        cancel()
         guard isWanted() else {
             logger.info(
                 "\(trigger.rawValue, privacy: .public): nothing hidden, no resend \(LogEvent.keeperSkipped.tag("trigger=\(trigger.rawValue)"), privacy: .public)"

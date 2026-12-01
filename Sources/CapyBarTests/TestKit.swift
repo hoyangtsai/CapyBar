@@ -74,3 +74,11 @@ final class ManualClock: OneShotScheduler {
         now = target
     }
 }
+
+/// A file of this repository, read from its path relative to the root ("" if missing).
+func repoFile(_ path: String) -> String {
+    // This file is Sources/CapyBarTests/TestKit.swift.
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    return (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)) ?? ""
+}

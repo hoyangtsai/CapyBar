@@ -283,10 +283,7 @@ func reliabilityTests() async {
 
     section("Reliability: the real-Mac check reads markers the app writes")
     do {
-        // scripts/check-reliability.sh, found from this file: Sources/CapyBarTests/… .
-        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("scripts/check-reliability.sh")
-        let text = (try? String(contentsOf: script, encoding: .utf8)) ?? ""
+        let text = repoFile("scripts/check-reliability.sh")
         // The script escapes dots for grep: `event=keeper\.restored`.
         let used = Set(
             text.replacingOccurrences(of: "\\.", with: ".").matches(of: /event=([a-z]+\.[a-z-]+)/).map {
@@ -312,10 +309,5 @@ func reliabilityTests() async {
             Allowlist.needsUnscannedEntry(
                 bundleID: "dropbox", scanned: [], hidden: ["dropbox"], iconless: [], ownBundleID: "capybar"),
             "a hidden app with no scanned icon still gets a place in the cubby")
-        var watch = MenuBarAgentWatch(currentPID: nil)
-        check(
-            watch.observe(310), "MenuBarAgent starting after CapyBar counts as a restart, so the list is resent"
-        )
-        check(!watch.observe(310), "and only once")
     }
 }

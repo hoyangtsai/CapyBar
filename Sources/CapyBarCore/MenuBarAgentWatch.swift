@@ -20,6 +20,7 @@ public struct MenuBarAgentWatch: Sendable {
     }
 
     public static func currentPID() -> pid_t? {
+        // A restarted agent's old entry can linger in the list for seconds, terminated.
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .first { !$0.isTerminated }?.processIdentifier
     }

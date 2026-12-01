@@ -182,19 +182,7 @@ private struct AppRow: View {
                 .foregroundStyle(.tertiary)
                 .frame(width: Self.handleWidth)
                 .help("Drag to reorder")
-            Group {
-                if let icon = entry.icon {
-                    Image(nsImage: icon)
-                        .resizable()
-                } else {
-                    Image(systemName: "app.dashed")
-                        .resizable()
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: Self.iconSize, height: Self.iconSize)
-            .grayscale(entry.isRunning ? 0 : 1)
-            .opacity(entry.isRunning ? 1 : 0.5)
+            ItemIcon(icon: entry.icon, isRunning: entry.isRunning, size: Self.iconSize)
             Text(entry.name)
                 .lineLimit(1)
                 .foregroundStyle(entry.isRunning ? .primary : .secondary)

@@ -22,7 +22,11 @@ struct SettingsSection: View {
             case .options: options
             }
             HStack {
-                VersionLabel(showsUpdate: false)
+                HStack(spacing: 4) {
+                    VersionLabel(showsUpdate: false)
+                    Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    RepositoryLink()
+                }
                 Spacer()
                 TipsButton(hotkey: controller.hotkey)
             }
@@ -219,6 +223,23 @@ private struct AppRow: View {
             return "Not running. Its icon stays hidden next time it starts; turn off to forget it."
         }
         return isHidden ? "Hidden in CapyBar" : "Shown in the menu bar"
+    }
+}
+
+/// "GitHub" next to the version: as quiet as the version itself, underlined on hover.
+/// Opens in the browser, so CapyBar itself makes no request.
+private struct RepositoryLink: View {
+    @State private var isHovered = false
+
+    var body: some View {
+        Button("GitHub") { NSWorkspace.shared.open(UpdateCheck.repositoryURL) }
+            .buttonStyle(.plain)
+            .font(.caption2)
+            .foregroundStyle(isHovered ? .secondary : .tertiary)
+            .underline(isHovered)
+            .onHover { isHovered = $0 }
+            .help("Open CapyBar on GitHub")
+            .accessibilityAddTraits(.isLink)
     }
 }
 

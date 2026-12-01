@@ -46,28 +46,27 @@ Too many menu bar icons, or some stuck behind the notch? CapyBar hides the ones 
 
 ## Features
 
-### Find any icon from the keyboard
-
-Set a shortcut in Options (behind the gear) and CapyBar opens ready to search. Type a name or pick an icon with the arrow keys, then open it with <kbd>Return</kbd>.
-
-<p align="center">
-  <img src="docs/keyboard.gif" width="480" alt="The shortcut opens the panel with the search field ready. The arrow keys move between hidden icons. Typing “slack” narrows the panel down to Slack.">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Find any icon from the keyboard</h3>
+      <p>Set a shortcut in Options (behind the gear) and CapyBar opens ready to search. Type a name or pick an icon with the arrow keys, then open it with <kbd>Return</kbd>.</p>
+      <img src="docs/keyboard.gif" width="100%" alt="The shortcut opens the panel with the search field ready. The arrow keys move between hidden icons. Typing “slack” narrows the panel down to Slack.">
+    </td>
+    <td width="50%" valign="top">
+      <h3>See your VPN at a glance</h3>
+      <p>When a VPN is on, the capybara wears a small shield. The VPN sits under the hidden icons in the panel, even if its own icon is hidden.</p>
+      <img src="docs/vpn.png" width="100%" alt="The capybara wears a shield. The panel shows the connected VPN under the hidden icons.">
+    </td>
+  </tr>
+</table>
 
 ### Change settings without the mouse
 
-<kbd>Tab</kbd> moves on to the gear and the settings. <kbd>Space</kbd> switches a row, <kbd>⌥</kbd><kbd>↑</kbd> <kbd>⌥</kbd><kbd>↓</kbd> move an app.
+Press <kbd>Tab</kbd> to jump to the settings. Pick a row with the arrow keys and turn it on or off with <kbd>Space</kbd>. <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd> change the order of apps.
 
 <p align="center">
   <img src="docs/keyboard-settings.gif" width="360" alt="Tab moves from the icons to the gear and opens settings. The arrow keys pick a row on the Options tab and Space turns VPN status off. On the Apps tab Space hides and shows apps. Typing “cl” finds Claude.">
-</p>
-
-### See your VPN at a glance
-
-When a VPN is on, the capybara wears a small shield. The VPN sits under the hidden icons in the panel, even if its own icon is hidden.
-
-<p align="center">
-  <img src="docs/vpn.png" width="480" alt="The capybara wears a shield. The panel shows the connected VPN under the hidden icons.">
 </p>
 
 ## Install

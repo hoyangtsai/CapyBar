@@ -2,7 +2,7 @@ import Foundation
 import SystemConfiguration
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "network")
+private let logger = Log.logger("network")
 
 /// Tells when a VPN may have come up or gone down. Event-driven: configd notifies the
 /// System Configuration dynamic store of every change to these keys, and each VPN's
@@ -11,9 +11,12 @@ private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "network
 @MainActor
 public final class NetworkWatch {
 
-    /// A VPN connecting or disconnecting changes at least one of these.
-    static let patterns = [
+    /// A VPN connecting or disconnecting changes at least one of these. Every key
+    /// `snapshot` reads is covered, so the VPN shown follows each change it depends on,
+    /// including the service order in System Settings.
+    package static let patterns = [
         "State:/Network/Global/IPv4",
+        "Setup:/Network/Global/IPv4",
         "State:/Network/Interface/[^/]+/IPv4",
         "State:/Network/Service/[^/]+/VPN",
         "Setup:/Network/Service/[^/]+",

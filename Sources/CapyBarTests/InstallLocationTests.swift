@@ -60,10 +60,15 @@ func installLocationTests() {
     check(!InstallLocation.isLeftover(downloads), "a real copy elsewhere is not")
 
     section("InstallLocation.shouldReplace")
-    check(InstallLocation.shouldReplace(installedBuild: "3", ownBuild: "4"), "a newer build replaces the installed one")
-    check(!InstallLocation.shouldReplace(installedBuild: "4", ownBuild: "4"), "the same build is kept")
-    check(!InstallLocation.shouldReplace(installedBuild: "10", ownBuild: "9"), "an older download never downgrades")
     check(
-        InstallLocation.shouldReplace(installedBuild: nil, ownBuild: "4"), "an unreadable installed build is replaced")
+        InstallLocation.shouldReplace(installedBuild: "3", ownBuild: "4"),
+        "a newer build replaces the installed one")
+    check(!InstallLocation.shouldReplace(installedBuild: "4", ownBuild: "4"), "the same build is kept")
+    check(
+        !InstallLocation.shouldReplace(installedBuild: "10", ownBuild: "9"),
+        "an older download never downgrades")
+    check(
+        InstallLocation.shouldReplace(installedBuild: nil, ownBuild: "4"),
+        "an unreadable installed build is replaced")
     check(InstallLocation.shouldReplace(installedBuild: "x", ownBuild: "4"), "a non-numeric build is replaced")
 }

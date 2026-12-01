@@ -20,22 +20,24 @@ The logic is `RestrictionKeeper` in `Sources/CapyBarCore`; the events are wired 
 
 ## How it's checked
 
-**Automated** (`swift run CapyBarTests`, runs in CI): `ReliabilityTests` covers every row of the table above with the system faked and delays shortened to milliseconds, including retries, refusals and timeouts that fail open, and a stale reply arriving after a newer event.
+**Automated** (`swift run CapyBarTests`, runs in CI): `ReliabilityTests` covers every row of the table above with the system faked, including retries, refusals and timeouts that fail open, and a stale reply arriving after a newer event. Most of it runs on a test clock with the shipping delays, so it checks exact timing without waiting; one section keeps the real timers.
 
 **On a real Mac** (`scripts/check-reliability.sh`), with CapyBar in /Applications and a running app hidden:
 
 ```bash
-scripts/check-reliability.sh agent                       # restarts MenuBarAgent, expects "restored on attempt N"
-scripts/check-reliability.sh relaunch com.example.App    # quits and reopens a hidden app, expects no failures
+scripts/check-reliability.sh agent                       # restarts MenuBarAgent, expects the restriction restored
+scripts/check-reliability.sh relaunch com.example.App    # quits and reopens a hidden app, expects no failures (exit 2: nothing in the log either way)
 scripts/check-reliability.sh report 30                   # after sleep, a restart or a user switch: what happened
 ```
 
+The script reads only the `[event=…]` markers in CapyBar's log lines (`LogEvent` in `Sources/CapyBarCore/Log.swift`), and a test checks that every marker it looks for is one the app writes, so rewording a log line can't break it.
+
 Sleep and restart can't be scripted safely, so check them by hand:
 
-1. Hide an app that's running. Sleep the Mac (Apple menu → Sleep), wait a minute, wake it. The icon stays hidden (it may flash for a moment). `scripts/check-reliability.sh report 5` shows `woke: restored`.
-2. Restart with Open at Login on. After login the icons of hidden apps don't show up. `report 5` shows no `gave up`.
+1. Hide an app that's running. Sleep the Mac (Apple menu → Sleep), wait a minute, wake it. The icon stays hidden (it may flash for a moment). `scripts/check-reliability.sh report 5` shows `keeper.restored trigger=woke`.
+2. Restart with Open at Login on. After login the icons of hidden apps don't show up. `report 5` shows no `keeper.gave-up`.
 3. Update a hidden app (or quit and reopen it). Its icon stays hidden and still opens from the panel.
-4. Switch to another user and back. `report 5` shows `sessionActivated: restored`.
+4. Switch to another user and back. `report 5` shows `keeper.restored trigger=sessionActivated`.
 
 The log is also readable directly:
 

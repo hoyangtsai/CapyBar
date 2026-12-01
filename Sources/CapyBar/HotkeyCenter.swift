@@ -3,7 +3,7 @@ import CapyBarCore
 import Carbon.HIToolbox
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "hotkey")
+private let logger = Log.logger("hotkey")
 
 /// The global shortcut, through Carbon's `RegisterEventHotKey`: it needs no Input
 /// Monitoring or Accessibility permission and never sees any other keystroke.

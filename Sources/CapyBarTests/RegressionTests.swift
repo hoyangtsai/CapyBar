@@ -163,7 +163,8 @@ func regressionTests() {
         session.pressed(bravo, .notDrawn)
         check(session.roomFor == bravo, "an item not drawn gets one try with room made")
         session.pressed(bravo, .notDrawn)
-        check(session.roomFor == nil && session.lastSent == base, "a second miss ends the reveal, list restored")
+        check(
+            session.roomFor == nil && session.lastSent == base, "a second miss ends the reveal, list restored")
 
         let outside = Session(running: [alpha, bravo])
         outside.hide(bravo)
@@ -180,7 +181,9 @@ func regressionTests() {
         session.revealed.insert(browser)
         session.send()
         session.missed(browser, isDockApp: true, hasSlot: false)
-        check(session.iconless == [browser] && session.report == "no icon", "a Dock app with no place has no icon")
+        check(
+            session.iconless == [browser] && session.report == "no icon", "a Dock app with no place has no icon"
+        )
         check(session.roomFor == nil, "no room is made for it")
 
         let menuApp = Session(running: [alpha, charlie])
@@ -188,7 +191,8 @@ func regressionTests() {
         menuApp.revealed.insert(charlie)
         menuApp.send()
         menuApp.missed(charlie, isDockApp: false, hasSlot: false)
-        check(menuApp.iconless.isEmpty && menuApp.report == "not found", "a slow menu bar app stays in the panel")
+        check(
+            menuApp.iconless.isEmpty && menuApp.report == "not found", "a slow menu bar app stays in the panel")
     }
 
     section("Regression: failing open while room is made")
@@ -251,50 +255,5 @@ func regressionTests() {
         session.send()
         check(session.fake.activations == sends + 1, "a never-seen app is one more send")
         check(session.lastSent.contains("com.example.new"), "and it is allowed unless auto-hidden")
-    }
-
-    section("Regression: stored settings survive damage")
-    do {
-        let suite = "app.capybar.tests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else {
-            check(false, "test defaults suite")
-            return
-        }
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let prefs = Preferences(defaults: defaults)
-        check(prefs.showsVPNStatus, "VPN status is on by default")
-        check(prefs.hotkey == nil, "no global shortcut by default")
-        check(!prefs.checksForUpdates, "no network by default")
-        defaults.set((0..<6_000).map { "app.\($0)" }, forKey: Preferences.Key.hidden)
-        check(prefs.hidden.count == 5_000, "a huge hidden list is capped")
-        prefs.hidden = Set((0..<6_000).map { "app.\($0)" })
-        check((defaults.array(forKey: Preferences.Key.hidden) ?? []).count == 5_000, "and never written over the cap")
-        defaults.set("not a list", forKey: Preferences.Key.known)
-        check(prefs.known.isEmpty, "a list of the wrong type reads as empty, no crash")
-        defaults.set(["keyCode": 11], forKey: Preferences.Key.hotkey)
-        check(prefs.hotkey == nil, "a damaged shortcut reads as none")
-        let combo = KeyCombo(keyCode: 11, modifiers: [.command, .option], key: "B")
-        prefs.hotkey = combo
-        check(Preferences(defaults: defaults).hotkey == combo, "a recorded shortcut is remembered")
-        prefs.hotkey = nil
-        check(defaults.object(forKey: Preferences.Key.hotkey) == nil, "removing the shortcut removes it from disk")
-        prefs.hideNewApps = false
-        prefs.showsVPNStatus = false
-        let reread = Preferences(defaults: defaults)
-        check(!reread.hideNewApps && !reread.showsVPNStatus, "turning defaults off sticks")
-    }
-
-    section("Regression: update versions")
-    check(ReleaseInfo(version: "1.2.3.4", build: 1) != nil, "four parts are a version")
-    check(ReleaseInfo(version: "1.2.3.4.5", build: 1) == nil, "five parts are not")
-    check(ReleaseInfo(version: "1.٢", build: 1) == nil, "non-ASCII digits are refused")
-    check(
-        ReleaseInfo(version: "1." + String(repeating: "1", count: 40), build: 1) == nil,
-        "an overlong version is refused")
-    check(ReleaseInfo(version: "1.0", build: 1_000_001) == nil, "an absurd build is refused")
-    check(
-        UpdateCheck.parse(Data(#"{"version":"0.9.0","build":"9"}"#.utf8)) == nil, "a build sent as text is refused")
-    if let current = ReleaseInfo(version: "0.8.0", build: 80), let next = ReleaseInfo(version: "0.9.0", build: 81) {
-        check(next.isNewer(than: current) && !current.isNewer(than: next), "the next minor is offered, never older")
     }
 }

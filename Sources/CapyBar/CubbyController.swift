@@ -3,7 +3,7 @@ import CapyBarCore
 import Observation
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "controller")
+private let logger = Log.logger("controller")
 
 /// Event-driven only: it reacts to app launches and quits and to user actions; nothing
 /// runs on a repeating timer. Accessibility scans happen when the panel or settings
@@ -119,17 +119,7 @@ final class CubbyController {
     var showsSettings = false
 
     /// The panel's keyboard state: search query, matches, selection, search field.
-    private(set) var navigator = PanelNavigator(columns: CubbyController.panelColumns)
-
-    /// The gear beside the icons and the gap before it.
-    static let gearWidth: CGFloat = 20
-    static let gearSpacing: CGFloat = 8
-    /// One row of icons (24 pt with 4 pt padding), as tall as the gear.
-    nonisolated static let gearRowHeight: CGFloat = 32
-    /// Icons a row: 24 pt icons with 4 pt padding and 4 pt gaps, in the panel's 276 pt
-    /// less the gear.
-    static let panelColumns = GridLayout.columns(
-        width: 276 - Double(gearWidth + gearSpacing), cell: 32, spacing: 4)
+    private(set) var navigator = PanelNavigator(columns: PanelMetrics.columns)
 
     /// What the panel shows: the icons that match the search, best first.
     var visibleEntries: [PanelEntry] {
@@ -311,14 +301,14 @@ final class CubbyController {
         let own = Bundle.main.bundleURL
         func resolved() -> String? {
             guard !bundleID.isEmpty else { return nil }
-            return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map(canonicalPath)
+            return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map(AppIdentity.canonicalPath)
         }
-        var problem = InstallLocation.problem(bundlePath: canonicalPath(own), resolvedPath: resolved())
+        var problem = InstallLocation.problem(bundlePath: AppIdentity.canonicalPath(own), resolvedPath: resolved())
         // Right after a move, LaunchServices may still point at the download's
         // translocated view or at the trashed copy: register this copy and look again.
         if case .otherCopy(let path) = problem, path.map(InstallLocation.isLeftover) ?? true {
             LSRegisterURL(own as CFURL, true)
-            problem = InstallLocation.problem(bundlePath: canonicalPath(own), resolvedPath: resolved())
+            problem = InstallLocation.problem(bundlePath: AppIdentity.canonicalPath(own), resolvedPath: resolved())
         }
         return problem
     }
@@ -343,20 +333,6 @@ final class CubbyController {
     /// The panel offers the move a downloaded copy makes by itself at launch.
     var canMoveToApplications: Bool {
         installProblem == .outsideApplications && AppMover.canMove(bundleID: ownID) && !isMoving
-    }
-
-    private static func canonicalPath(_ url: URL) -> String {
-        url.standardizedFileURL.resolvingSymlinksInPath().path
-    }
-
-    /// True when LaunchServices resolves `bundleID` to exactly the bundle at `url`, which
-    /// is the copy MenuBarAgent matches by bundle ID.
-    static func isResolvedCopy(bundleID: String, at url: URL?) -> Bool {
-        guard !bundleID.isEmpty, let url,
-            let resolved = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-        else { return false }
-        return resolved.standardizedFileURL.resolvingSymlinksInPath()
-            == url.standardizedFileURL.resolvingSymlinksInPath()
     }
 
     // MARK: - Lifecycle
@@ -470,7 +446,9 @@ final class CubbyController {
         lastClick = .now
         if let entry = panelEntries.first(where: { $0.bundleID == bundleID && $0.isRunning }) {
             open(entry)
-        } else if let item = items.first(where: { $0.bundleID == bundleID }), Self.isRunning(bundleID, pid: item.pid) {
+        } else if let item = items.first(where: { $0.bundleID == bundleID }),
+            AppIdentity.isRunning(bundleID, pid: item.pid)
+        {
             open(item)
         } else if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty {
             launch(bundleID)
@@ -499,13 +477,15 @@ final class CubbyController {
         onHotkeyChange?()
     }
 
+    // MARK: - Running apps
+
     /// Launches come in bursts (a login, System Settings starting its helpers), so
     /// changes are coalesced before acting on them. Exception: a hidden app that just
     /// launched is handled at once, so its icon does not flash before the restriction
     /// catches it.
     private func scheduleRunningAppsCheck() {
         if agentWatch.observe(MenuBarAgentWatch.currentPID()) {
-            logger.info("MenuBarAgent restarted")
+            logger.info("MenuBarAgent restarted \(LogEvent.agentRestarted.tag(), privacy: .public)")
             keeper.trigger(.agentRestarted)
         }
         if !hidden.isEmpty, !runningBundleIDs.subtracting(lastRunning).isDisjoint(with: hidden) {
@@ -945,7 +925,7 @@ final class CubbyController {
         }
         // The entry may be older than the last quit; never read another process's items
         // under this app's name.
-        guard Self.isRunning(bundleID, pid: pid) else {
+        guard AppIdentity.isRunning(bundleID, pid: pid) else {
             rebuildEntries()
             return
         }
@@ -965,7 +945,7 @@ final class CubbyController {
             let hasSlot = found.isEmpty && MenuBarScanner.hasSlot(pid: pid)
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                guard let first = found.first, Self.isRunning(bundleID, pid: pid) else {
+                guard let first = found.first, AppIdentity.isRunning(bundleID, pid: pid) else {
                     missedIcon(bundleID: bundleID, pid: pid, hasSlot: hasSlot, secondary: secondary)
                     return
                 }
@@ -1045,8 +1025,8 @@ final class CubbyController {
     /// An item that was not drawn gets one more try with every other icon hidden.
     private func finishOpen(_ item: MenuBarItem, _ outcome: PressOutcome, secondary: Bool) {
         let app = NSRunningApplication(processIdentifier: item.pid)
-        let isSameApp = app?.bundleIdentifier == item.bundleID
-        let isResolvedCopy = Self.isResolvedCopy(bundleID: item.bundleID, at: app?.bundleURL)
+        let isSameApp = AppIdentity.isRunning(item.bundleID, pid: item.pid)
+        let isResolvedCopy = AppIdentity.isResolvedCopy(bundleID: item.bundleID, at: app?.bundleURL)
         if Allowlist.makesRoom(
             after: outcome, isSameApp: isSameApp, isResolvedCopy: isResolvedCopy, madeRoom: roomFor != nil)
         {
@@ -1095,10 +1075,6 @@ final class CubbyController {
         let name = (FileManager.default.displayName(atPath: url.path) as NSString).deletingPathExtension
         return AppEntry(
             bundleID: bundleID, name: name, icon: NSWorkspace.shared.icon(forFile: url.path), isRunning: false)
-    }
-
-    private static func isRunning(_ bundleID: String, pid: pid_t) -> Bool {
-        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == bundleID
     }
 
     private static func appName(_ bundleID: String) -> String {

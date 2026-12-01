@@ -221,6 +221,31 @@ public enum PanelKeyRoute: Equatable, Sendable {
     }
 }
 
+/// The panel's sizes, in points. The view draws the icon grid with them and the arrow
+/// keys step through it by `columns`, so the two only agree while both use these.
+public enum PanelMetrics {
+    public static let width: CGFloat = 300
+    /// Inset on every side of the panel's content.
+    public static let padding: CGFloat = 12
+    public static let icon: CGFloat = 24
+    /// Around each icon, inside its highlight plate.
+    public static let iconPadding: CGFloat = 4
+    /// Between icons, across and down.
+    public static let spacing: CGFloat = 4
+    /// The gear beside the icons, and the gap before it.
+    public static let gearWidth: CGFloat = 20
+    public static let gearSpacing: CGFloat = 8
+
+    /// One icon with its padding; also the height of the gear's row.
+    public static var cell: CGFloat { icon + 2 * iconPadding }
+    /// What the icons get of a row: the panel less its insets and the gear.
+    public static var gridWidth: CGFloat { width - 2 * padding - gearWidth - gearSpacing }
+    /// Icons a row.
+    public static var columns: Int {
+        GridLayout.columns(width: Double(gridWidth), cell: Double(cell), spacing: Double(spacing))
+    }
+}
+
 /// How many fixed-size cells fit in a row.
 public enum GridLayout {
     public static func columns(width: Double, cell: Double, spacing: Double) -> Int {

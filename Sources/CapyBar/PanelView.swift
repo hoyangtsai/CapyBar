@@ -20,7 +20,7 @@ struct PanelView: View {
                 if isSearchFieldShown {
                     SearchField(controller: controller)
                 }
-                HStack(alignment: .panelFirstRow, spacing: CubbyController.gearSpacing) {
+                HStack(alignment: .panelFirstRow, spacing: PanelMetrics.gearSpacing) {
                     readyContent.frame(maxWidth: .infinity, alignment: .leading)
                     GearButton(controller: controller)
                 }
@@ -59,8 +59,8 @@ struct PanelView: View {
                 VersionLabel().frame(maxWidth: .infinity)
             }
         }
-        .padding(12)
-        .frame(width: 300)
+        .padding(PanelMetrics.padding)
+        .frame(width: PanelMetrics.width)
     }
 
     private var isReady: Bool { controller.isReady }
@@ -129,7 +129,7 @@ private struct GearButton: View {
                     .font(.system(size: 15))
                     .symbolVariant(controller.showsSettings ? .fill : .none)
                     .foregroundStyle(controller.showsSettings ? Color.accentColor : .secondary)
-                    .frame(width: CubbyController.gearWidth, height: CubbyController.gearRowHeight)
+                    .frame(width: PanelMetrics.gearWidth, height: PanelMetrics.cell)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -144,13 +144,13 @@ private struct GearButton: View {
                 ProgressView().controlSize(.mini)
             }
         }
-        .alignmentGuide(.panelFirstRow) { $0[.top] + CubbyController.gearRowHeight / 2 }
+        .alignmentGuide(.panelFirstRow) { $0[.top] + PanelMetrics.cell / 2 }
     }
 }
 
 extension VerticalAlignment {
     private enum PanelFirstRow: AlignmentID {
-        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.top] + CubbyController.gearRowHeight / 2 }
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.top] + PanelMetrics.cell / 2 }
     }
 
     /// The middle of the panel's first row: the first row of icons, or the first line of
@@ -182,7 +182,7 @@ private struct IconGrid: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 32)
         } else {
-            FlowLayout(spacing: 4) {
+            FlowLayout(spacing: PanelMetrics.spacing) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { position, entry in
                     Button {
                         open(entry, false)
@@ -190,7 +190,7 @@ private struct IconGrid: View {
                         ItemIcon(icon: entry.icon)
                             .grayscale(entry.isRunning ? 0 : 1)
                             .opacity(entry.isRunning ? 1 : 0.5)
-                            .padding(4)
+                            .padding(PanelMetrics.iconPadding)
                             .background(plate(entry, at: position), in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.borderless)
@@ -299,14 +299,14 @@ private struct EmptyCubby: View {
     var body: some View {
         if showsButton {
             // One row, as tall as a row of icons, so the gear sits level with both.
-            HStack(spacing: CubbyController.gearSpacing) {
+            HStack(spacing: PanelMetrics.gearSpacing) {
                 Text(text).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Button("Choose Apps…") { controller.showsSettings = true }
                     .controlSize(.small)
                     .help("Choose the apps to hide")
             }
-            .frame(minHeight: CubbyController.gearRowHeight)
+            .frame(minHeight: PanelMetrics.cell)
         } else {
             Text(text)
                 .foregroundStyle(.secondary)
@@ -391,7 +391,7 @@ private struct PanelRow: View {
                 Image(systemName: trailingSymbol)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.tertiary)
-                    .frame(width: CubbyController.gearWidth)
+                    .frame(width: PanelMetrics.gearWidth)
             }
         }
         .padding(.vertical, 3)
@@ -458,7 +458,7 @@ private struct SearchField: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
-                        .frame(width: CubbyController.gearWidth)
+                        .frame(width: PanelMetrics.gearWidth)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -607,13 +607,13 @@ private struct ItemIcon: View {
             Image(nsImage: icon)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 24, height: 24)
+                .frame(width: PanelMetrics.icon, height: PanelMetrics.icon)
         } else {
             Image(systemName: "app.dashed")
                 .resizable()
                 .scaledToFit()
                 .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
+                .frame(width: PanelMetrics.icon, height: PanelMetrics.icon)
         }
     }
 }

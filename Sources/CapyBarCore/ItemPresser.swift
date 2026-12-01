@@ -63,8 +63,9 @@ package protocol PressEnvironment: AnyObject {
 public final class ItemPresser: Sendable {
 
     static let drawTimeout: TimeInterval = 1.5
-    /// Three equal reads in a row = the reveal animation has settled.
-    static let stableReadsNeeded = 2
+    /// Reads that must repeat the previous frame: two repeats, so three equal reads in
+    /// a row, mean the reveal animation has settled.
+    static let equalRepeatsNeeded = 2
     static let openTimeout: TimeInterval = 1.0
     /// Second look for a popover after a slow (blocking) press.
     static let quickLook: TimeInterval = 0.1
@@ -175,7 +176,7 @@ public final class ItemPresser: Sendable {
 
     /// The pid still belongs to the app the item was scanned from (pids get reused).
     static func isSameApp(_ item: MenuBarItem) -> Bool {
-        NSRunningApplication(processIdentifier: item.pid)?.bundleIdentifier == item.bundleID
+        AppIdentity.isRunning(item.bundleID, pid: item.pid)
     }
 
     /// Re-resolves the item after the reveal and waits until its frame is inside the
@@ -183,12 +184,12 @@ public final class ItemPresser: Sendable {
     static func waitUntilDrawn(_ item: MenuBarItem) -> DrawnItem? {
         let deadline = Date().addingTimeInterval(drawTimeout)
         var last: CGRect?
-        var stableReads = 0
+        var equalRepeats = 0
         while Date() < deadline {
             if let element = resolve(item), let frame = MenuBarScanner.frame(of: element), isInMenuBar(frame) {
-                stableReads = (frame == last) ? stableReads + 1 : 0
+                equalRepeats = (frame == last) ? equalRepeats + 1 : 0
                 last = frame
-                if stableReads >= stableReadsNeeded { return DrawnItem(frame: frame, element: element) }
+                if equalRepeats >= equalRepeatsNeeded { return DrawnItem(frame: frame, element: element) }
             }
             Thread.sleep(forTimeInterval: drawPollInterval)
         }

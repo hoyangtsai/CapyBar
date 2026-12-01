@@ -97,7 +97,8 @@ func presserTests() {
         env.axResults = [(false, 60.0)]
         let outcome = ItemPresser.run(item, preferred: .accessibility, env: env)
         check(
-            outcome == .noResponse && env.clicks.isEmpty, "hung app (timeout, nothing on screen): no response, no click"
+            outcome == .noResponse && env.clicks.isEmpty,
+            "hung app (timeout, nothing on screen): no response, no click"
         )
     }
     do {

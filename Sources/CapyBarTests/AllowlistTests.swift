@@ -10,10 +10,14 @@ func allowlistTests() {
         Allowlist.compute(running: ["a", "b", "c"], hidden: ["b"], ownBundleID: own) == ["a", "c", own],
         "hidden app is left out, own app is always in")
     check(
-        Allowlist.compute(running: ["a", "b"], hidden: ["b"], revealed: ["b"], ownBundleID: own) == ["a", "b", own],
+        Allowlist.compute(running: ["a", "b"], hidden: ["b"], revealed: ["b"], ownBundleID: own) == [
+            "a", "b", own,
+        ],
         "revealed app comes back")
     check(
-        Allowlist.compute(running: ["a"], known: ["b", "c"], hidden: ["c"], ownBundleID: own) == ["a", "b", own],
+        Allowlist.compute(running: ["a"], known: ["b", "c"], hidden: ["c"], ownBundleID: own) == [
+            "a", "b", own,
+        ],
         "known apps stay listed when not running, so quits do not change the list")
     check(
         Allowlist.compute(running: ["a"], known: ["a"], hidden: [], ownBundleID: own)
@@ -80,46 +84,6 @@ func allowlistTests() {
 }
 
 @MainActor
-func preferencesTests() {
-    section("Preferences")
-    let suite = "app.capybar.tests.\(UUID().uuidString)"
-    guard let defaults = UserDefaults(suiteName: suite) else {
-        check(false, "test defaults suite")
-        return
-    }
-    defer { defaults.removePersistentDomain(forName: suite) }
-
-    let prefs = Preferences(defaults: defaults)
-    check(prefs.hideNewApps, "hideNewApps defaults to on")
-    prefs.hidden = ["a", "", String(repeating: "x", count: 300)]
-    check(prefs.hidden == ["a"], "empty and oversized IDs are dropped")
-    defaults.set(["ok", 42, "ok2"] as [Any], forKey: Preferences.Key.hidden)
-    check(prefs.hidden == ["ok", "ok2"], "damaged list: the valid entries are kept")
-    defaults.set(["a": 7, "b": "click"] as [String: Any], forKey: Preferences.Key.preferredMethods)
-    check(prefs.preferredMethod(for: "a") == .accessibility, "garbage preferred method falls back to AXPress")
-    check(prefs.preferredMethod(for: "b") == .click, "valid entry next to garbage is still read")
-    prefs.setPreferredMethod(.click, for: "c")
-    check(prefs.preferredMethod(for: "c") == .click, "preferred method is remembered")
-    check(prefs.appOrder.isEmpty, "app order starts empty")
-    prefs.appOrder = ["b", "a", "b", "", "c"]
-    check(prefs.appOrder == ["b", "a", "c"], "app order keeps the first of duplicates and drops invalid IDs")
-    defaults.set(["x", 3, "y", "x"] as [Any], forKey: Preferences.Key.appOrder)
-    check(prefs.appOrder == ["x", "y"], "damaged app order: valid, unique entries are kept in order")
-    check(!prefs.loginItemOffered, "Open at Login has not been offered yet")
-    prefs.loginItemOffered = true
-    check(Preferences(defaults: defaults).loginItemOffered, "Open at Login is offered only once")
-    check(!prefs.showsNotRunningApps, "not-running apps are left out of the cubby by default")
-    prefs.showsNotRunningApps = true
-    check(Preferences(defaults: defaults).showsNotRunningApps, "showing not-running apps is remembered")
-    check(prefs.iconless.isEmpty, "no app is marked iconless at first")
-    prefs.iconless = ["chrome"]
-    check(Preferences(defaults: defaults).iconless == ["chrome"], "iconless apps are remembered")
-    prefs.setPreferredMethod(.click, for: "")
-    check(
-        (defaults.dictionary(forKey: Preferences.Key.preferredMethods)?[""]) == nil, "invalid bundle ID is not stored")
-}
-
-@MainActor
 func missingIconTests() {
     section("Allowlist.missingIcon")
     check(
@@ -169,7 +133,8 @@ func roomTests() {
             running: running, hidden: ["bravo"], revealed: ["bravo"], roomFor: "bravo", ownBundleID: own),
         "held even when the only hidden app is revealed: the others must be hidden")
     check(
-        Allowlist.needsRestriction(running: ["bravo", "alpha"], hidden: [], roomFor: "bravo", ownBundleID: own),
+        Allowlist.needsRestriction(
+            running: ["bravo", "alpha"], hidden: [], roomFor: "bravo", ownBundleID: own),
         "held even when nothing is hidden")
     check(
         !Allowlist.needsRestriction(
@@ -195,7 +160,8 @@ func roomTests() {
     check(afterPress(.notDrawn), "an item not drawn gets one more try with room")
     check(!afterPress(.notDrawn, madeRoom: true), "only one try per click")
     check(!afterPress(.notDrawn, sameApp: false), "an app that quit gets no room")
-    check(!afterPress(.notDrawn, resolved: false), "an app outside /Applications gets no room: it would not help")
+    check(
+        !afterPress(.notDrawn, resolved: false), "an app outside /Applications gets no room: it would not help")
     check(!afterPress(.finished(.accessibility)), "a menu that opened needs no room")
     check(!afterPress(.finished(.click)), "nor one opened by a click")
     check(!afterPress(.noResponse), "an app that did not respond gets no room: the icon was there")

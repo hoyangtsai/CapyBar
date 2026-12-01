@@ -3,7 +3,7 @@ import CapyBarCore
 import Security
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "install")
+private let logger = Log.logger("install")
 
 /// Moves CapyBar into /Applications and reopens it from there, so that a copy opened
 /// from Downloads works without the user doing anything (see `InstallLocation`).

@@ -5,7 +5,9 @@ import Foundation
 
 @MainActor
 func keyboardTests() {
-    let titles = ["Raycast", "Dropbox", "iStat Menus", "1Password", "Slack", "Stats", "Shottr", "LuLu", "Codex"]
+    let titles = [
+        "Raycast", "Dropbox", "iStat Menus", "1Password", "Slack", "Stats", "Shottr", "LuLu", "Codex",
+    ]
     func navigator(columns: Int = 4) -> PanelNavigator { PanelNavigator(titles: titles, columns: columns) }
     func type(_ text: String, into nav: inout PanelNavigator) {
         for character in text { _ = nav.handle(.text(String(character))) }
@@ -23,7 +25,8 @@ func keyboardTests() {
         empty.beginKeyboardUse()
         check(empty.selection == nil, "an empty panel selects nothing")
         check(
-            empty.handle(.returnKey) == .handled && empty.handle(.down) == .handled, "keys on an empty panel do nothing"
+            empty.handle(.returnKey) == .handled && empty.handle(.down) == .handled,
+            "keys on an empty panel do nothing"
         )
     }
 
@@ -68,7 +71,8 @@ func keyboardTests() {
         type("st", into: &nav)
         check(nav.query == "st" && nav.isSearching, "typed text becomes the query")
         // "Stats" starts with it; the two that only contain it keep their panel order.
-        check(nav.results.map { titles[$0] } == ["Stats", "Raycast", "iStat Menus"], "only matches, best first")
+        check(
+            nav.results.map { titles[$0] } == ["Stats", "Raycast", "iStat Menus"], "only matches, best first")
         check(title(nav) == "Stats", "the best match is selected")
         check(nav.handle(.returnKey) == .open(5), "Return opens it by its index in the full list")
         _ = nav.handle(.right)
@@ -82,7 +86,9 @@ func keyboardTests() {
         check(title(nav) == "Stats", "matches are back, best one selected")
         _ = nav.handle(.deleteBackward)
         _ = nav.handle(.deleteBackward)
-        check(nav.query.isEmpty && nav.results.count == titles.count, "deleting everything shows every icon again")
+        check(
+            nav.query.isEmpty && nav.results.count == titles.count, "deleting everything shows every icon again"
+        )
         check(nav.handle(.deleteBackward) == .handled, "Delete in the emptied field is swallowed, no beep")
         var closed = navigator()
         check(closed.handle(.deleteBackward) == .ignored, "Delete with no search at all is not ours")
@@ -105,7 +111,8 @@ func keyboardTests() {
     do {
         var nav = navigator()
         nav.setQuery("drop")
-        check(nav.query == "drop" && title(nav) == "Dropbox", "a pasted query filters and selects the best match")
+        check(
+            nav.query == "drop" && title(nav) == "Dropbox", "a pasted query filters and selects the best match")
         nav.setQuery("dr\nop")
         check(nav.query == "drop", "line breaks in pasted text are dropped")
         nav.setQuery("   ")
@@ -143,7 +150,8 @@ func keyboardTests() {
         type("s", into: &searching)
         searching.update(titles: ["Slack", "Raycast"])
         check(
-            searching.query == "s" && searching.results.map { ["Slack", "Raycast"][$0] } == ["Slack", "Raycast"],
+            searching.query == "s"
+                && searching.results.map { ["Slack", "Raycast"][$0] } == ["Slack", "Raycast"],
             "the query survives a rescan")
     }
 
@@ -178,7 +186,8 @@ func keyboardTests() {
             PanelKeyRoute(keyCode: code, characters: chars, modifiers: mods)
         }
         check(route(3, "f", [.command]) == .openSearch, "⌘F opens search")
-        check(route(3, "а", [.command]) == .openSearch, "⌘F also with a Russian layout (same key, other letter)")
+        check(
+            route(3, "а", [.command]) == .openSearch, "⌘F also with a Russian layout (same key, other letter)")
         check(route(3, "F", [.command, .shift]) == .passThrough, "⇧⌘F is not ours")
         check(route(9, "v", [.command]) == .paste, "⌘V pastes into the search")
         check(route(12, "q", [.command]) == .passThrough, "⌘Q and other menu shortcuts go on")
@@ -202,7 +211,14 @@ func keyboardTests() {
     }
 
     section("Keyboard: grid columns")
-    check(GridLayout.columns(width: 276, cell: 32, spacing: 4) == 7, "the 300 pt panel fits 7 icons a row")
+    check(
+        PanelMetrics.gridWidth == 248 && PanelMetrics.cell == 32, "the panel's icon row: 248 pt of 32 pt cells")
+    check(PanelMetrics.columns == 7, "the 300 pt panel fits 7 icons a row beside the gear")
+    // 7 cells and 6 gaps take exactly 248 pt: any extra width, padding or gap means 6
+    // columns, and the arrow keys follow because they read the same numbers.
+    check(
+        GridLayout.columns(width: Double(PanelMetrics.gridWidth) - 0.5, cell: 32, spacing: 4) == 6,
+        "half a point less wraps to 6, so the grid and the arrow keys must share these sizes")
     check(GridLayout.columns(width: 31, cell: 32, spacing: 4) == 1, "narrower than one icon: still one column")
     check(GridLayout.columns(width: 100, cell: 0, spacing: 4) == 1, "a zero-size cell does not divide by zero")
     check(GridLayout.columns(width: 68, cell: 32, spacing: 4) == 2, "exactly two cells and one gap")

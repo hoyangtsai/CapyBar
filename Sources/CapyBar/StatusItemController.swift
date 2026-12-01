@@ -21,21 +21,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var previousApp: NSRunningApplication?
     /// Watches key-downs while the panel is open (see `panelKey`).
     private var keyMonitor: Any?
-    /// Opens an entry; `true` for a right click (see `CubbyController.open`).
-    private let openEntry: (CubbyController.PanelEntry, Bool) -> Void
-
     init(controller: CubbyController) {
         self.controller = controller
-        var close: (() -> Void)?
-        openEntry = { entry, secondary in
-            close?()
-            // Mark the panel closed now: AppKit may report the close after `open` has
-            // already posted why it failed, which must wait for the panel, not vanish.
-            controller.panelClosed()
-            controller.open(entry, secondary: secondary)
-        }
         super.init()
-        close = { [weak self] in self?.popover.performClose(nil) }
 
         statusItem.autosaveName = "CapyBar"
         if let button = statusItem.button {
@@ -47,7 +35,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
         let panel = NSHostingController(
             rootView: PanelView(
-                controller: controller, open: openEntry, openVPN: { [weak self] in self?.openVPN() }))
+                controller: controller,
+                open: { [weak self] entry, secondary in self?.openEntry(entry, secondary: secondary) },
+                openVPN: { [weak self] in self?.openVPN() }))
         // Without this NSPopover lays itself out for its default 320×320 content and keeps
         // the bottom edge when SwiftUI shrinks it, so the panel hangs far below the icon.
         panel.sizingOptions = [.preferredContentSize]
@@ -153,7 +143,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             return true
         case .open(let index):
             if controller.panelEntries.indices.contains(index), !controller.isBusy {
-                openEntry(controller.panelEntries[index], false)
+                openEntry(controller.panelEntries[index], secondary: false)
             }
             return true
         case .close:
@@ -176,19 +166,44 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         updateToolTip()
     }
 
+    /// Opens an entry; `secondary` for a right click (see `CubbyController.open`).
+    private func openEntry(_ entry: CubbyController.PanelEntry, secondary: Bool) {
+        closeThen { controller.open(entry, secondary: secondary) }
+    }
+
     /// The VPN row in the panel: like an icon, it closes the panel and opens the menu.
     private func openVPN() {
+        closeThen { controller.openVPNApp() }
+    }
+
+    /// Closes the panel, then acts. The panel is marked closed before the action: AppKit
+    /// may report the close after the action has already posted why it failed, and that
+    /// reason must wait for the panel, not vanish.
+    private func closeThen(_ action: () -> Void) {
         popover.performClose(nil)
         controller.panelClosed()
-        controller.openVPNApp()
+        action()
+    }
+
+    /// Remembers the app in front, unless it is CapyBar, to give it the keyboard back
+    /// when the panel closes.
+    private func rememberFrontApp() {
+        let front = NSWorkspace.shared.frontmostApplication
+        previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+    }
+
+    /// Shows the panel under the capybara and starts watching for clicks outside it.
+    private func present(fromKeyboard: Bool, under button: NSStatusBarButton) {
+        controller.panelOpened(fromKeyboard: fromKeyboard)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        outsideClicks?.start()
     }
 
     /// CapyBar runs in the background, so its panel gets no keystrokes until it is
     /// activated. The app in front is remembered and activated again on close.
     private func takeKeyboard() {
         if !NSApp.isActive {
-            let front = NSWorkspace.shared.frontmostApplication
-            previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+            rememberFrontApp()
             NSApp.activate()
         }
         popover.contentViewController?.view.window?.makeKey()
@@ -202,9 +217,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         Updater.shared.checkIfDue()
         if withSettings || controller.wantsSettingsOnOpen { controller.showsSettings = true }
         guard !popover.isShown, let button = statusItem.button else { return }
-        controller.panelOpened(fromKeyboard: fromKeyboard)
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        outsideClicks?.start()
+        present(fromKeyboard: fromKeyboard, under: button)
         takeKeyboard()
     }
 
@@ -217,11 +230,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             guard let self, !popover.isShown, let button = statusItem.button else { return }
             // A click into the panel makes CapyBar active; its close then hands the
             // keyboard back to this app.
-            let front = NSWorkspace.shared.frontmostApplication
-            previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
-            controller.panelOpened(fromKeyboard: false)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            outsideClicks?.start()
+            rememberFrontApp()
+            present(fromKeyboard: false, under: button)
         }
     }
 

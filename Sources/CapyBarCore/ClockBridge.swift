@@ -3,7 +3,7 @@ import ApplicationServices
 import Synchronization
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "clock")
+private let logger = Log.logger("clock")
 
 /// A press while the panel is open, as the tap classifies it.
 package enum ClockPress: Sendable, Equatable {

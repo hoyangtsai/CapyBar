@@ -3,7 +3,6 @@ import CapyBarCore
 @MainActor
 func panelNotesTests() {
     section("Panel notes")
-
     let busy = "Alpha isn’t responding."
     let login = "Couldn’t change Open at Login."
 

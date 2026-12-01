@@ -9,6 +9,7 @@ CapyBar is a macOS 27 menu bar app that hides other apps' menu bar icons. It hol
 ```bash
 swift build                                                                  # build
 swift run CapyBarTests                                                       # tests; exit 0 = all passed
+swift run CapyBarTests clock                                                 # only suites whose names contain "clock"
 swift format lint --strict --recursive Sources Package.swift scripts/make-icon.swift   # lint, CI fails on any finding
 scripts/bundle.sh --install                                                  # build CapyBar.app into /Applications
 scripts/bundle.sh                                                            # build into ./build only (--zip also packs build/CapyBar.zip)
@@ -33,7 +34,7 @@ scripts/bundle.sh                                                            # b
 | Panel and settings UI | `CapyBar/PanelView.swift`, `SettingsView.swift` (the "?" tips are here too) |
 | Install location, moving into /Applications | `CapyBarCore/InstallLocation.swift`, `CapyBar/AppMover.swift` |
 | Updates, login item, uninstall | `CapyBarCore/UpdateCheck.swift`, `CapyBar/Updater.swift`, `LoginItem.swift`, `Uninstaller.swift` |
-| Tests | `CapyBarTests/<Area>Tests.swift`. Call new test functions from `CapyBarTests/main.swift` |
+| Tests | `CapyBarTests/<Area>Tests.swift`. List new test functions in `suites` in `CapyBarTests/main.swift` (the full run fails if one is missing); throwaway settings via `withTestDefaults`, time via `ManualClock` |
 | Build, CI, releases | `scripts/bundle.sh`, `scripts/next-version.sh`, `.github/workflows/` ([details](CONTRIBUTING.md#releases)) |
 | App icon | `scripts/make-icon.swift` (compresses with `pngquant` if installed) |
 
@@ -59,13 +60,14 @@ scripts/bundle.sh                                                            # b
    - how hiding works: `docs/HOW_IT_WORKS.md`
    - re-hiding after events: `docs/RELIABILITY.md`, plus `scripts/check-reliability.sh agent` on a real Mac
    - permissions, network or stored data: `SECURITY.md`
-3. Commit subjects become the release notes. Write them for users ("Search hidden icons", not "Add PanelSearch"), one change per commit.
-4. A push to `main` releases the next patch automatically. For a new feature, raise `CFBundleShortVersionString` in `Resources/Info.plist` to the next minor.
+3. Write commit subjects for users ("Search hidden icons", not "Add PanelSearch"), one change per commit: they become the release notes ([releases](CONTRIBUTING.md#releases)).
+4. For a new feature, raise `CFBundleShortVersionString` in `Resources/Info.plist` to the next minor; otherwise the push to `main` releases the next patch.
 
 ## Gotchas
 
 - Tests are a plain executable using `check()` and `section()` from `TestKit.swift`, because the Command Line Tools ship without XCTest.
 - Without the maintainer's signing certificate, builds are ad-hoc signed, so every rebuild needs Accessibility granted again. `bundle.sh --install` removes the stale entry.
 - Panel keys go through an AppKit key monitor, not SwiftUI focus, because a popover doesn't reliably give SwiftUI focus. `PanelKeyRoute` and `PanelNavigator` hold the logic; the views only draw the state.
+- Log lines carrying an `[event=…]` marker (`LogEvent`) are read by `scripts/check-reliability.sh`: keep the marker when rewording them.
 - Logs: `log show --info --last 30m --predicate 'subsystem == "app.capybar.CapyBar" AND process == "CapyBar"'`. Settings live in `defaults read app.capybar.CapyBar`.
 - Hold Option while launching to start with every icon visible.

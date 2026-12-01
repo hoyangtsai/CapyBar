@@ -55,8 +55,26 @@ final class Outcome {
 }
 
 @MainActor
-func makeRestriction(_ fake: FakeBackend, timeout: Duration = .seconds(60)) -> Restriction {
-    Restriction(backend: fake, replyTimeout: timeout)
+func makeRestriction(
+    _ fake: FakeBackend, timeout: Duration = .seconds(60), clock: ManualClock? = nil
+) -> Restriction {
+    if let clock { return Restriction(backend: fake, replyTimeout: timeout, scheduler: clock) }
+    return Restriction(backend: fake, replyTimeout: timeout)
+}
+
+/// Small deterministic generator so the randomized test is reproducible.
+struct SplitMix: RandomNumberGenerator {
+    var state: UInt64
+
+    init(seed: UInt64) { state = seed }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
 }
 
 @MainActor
@@ -202,17 +220,6 @@ func restrictionTests() async {
         check(fake.alive.isEmpty && restriction.allowed == nil, "and fails open, so the next apply sends again")
     }
 
-    section("MenuBarAgentWatch")
-    do {
-        var watch = MenuBarAgentWatch(currentPID: 100)
-        check(!watch.observe(100), "same MenuBarAgent: nothing to resend")
-        check(!watch.observe(nil), "MenuBarAgent gone for a moment: wait for the next one")
-        check(watch.observe(200), "new MenuBarAgent: resend")
-        check(!watch.observe(200), "only once per new MenuBarAgent")
-        var late = MenuBarAgentWatch(currentPID: nil)
-        check(late.observe(300), "first MenuBarAgent after none at launch: resend")
-    }
-
     section("Restriction: replies out of order")
     do {
         let fake = FakeBackend()
@@ -243,15 +250,50 @@ func restrictionTests() async {
     section("Restriction: MenuBarAgent never answers")
     do {
         let fake = FakeBackend()
-        let restriction = makeRestriction(fake, timeout: .milliseconds(20))
+        let clock = ManualClock()
+        let restriction = makeRestriction(fake, timeout: .seconds(3), clock: clock)
         let outcome = Outcome()
         restriction.apply(allowing: ["a"], completion: outcome.record)
-        await wait(.milliseconds(100))
+        clock.advance(by: .seconds(3) - .milliseconds(1))
+        check(!outcome.called && fake.alive == [0], "waits the whole timeout for an answer")
+        clock.advance(by: .milliseconds(1))
         check(outcome.results == [.rejected("MenuBarAgent did not answer")], "times out with a rejection")
         check(fake.alive.isEmpty && restriction.allowed == nil, "fail-open after the timeout")
         fake.reply(0)
         check(fake.releaseCount(0) >= 2, "a reply after the timeout is released again")
         check(outcome.results.count == 1, "the caller is not answered twice")
+    }
+
+    section("Restriction: the answer comes just before the timeout")
+    do {
+        let fake = FakeBackend()
+        let clock = ManualClock()
+        let restriction = makeRestriction(fake, timeout: .seconds(3), clock: clock)
+        let outcome = Outcome()
+        restriction.apply(allowing: ["a"], completion: outcome.record)
+        clock.advance(by: .seconds(3) - .milliseconds(1))
+        fake.reply(0)
+        clock.advance(by: .seconds(10))
+        check(outcome.results == [nil], "confirmed once; the timeout that follows changes nothing")
+        check(fake.alive == [0] && restriction.allowed == ["a"], "still hidden")
+    }
+    do {
+        // A newer list goes out while the first waits: the first one's timeout fires
+        // first, and must not drop the newer, still pending activation.
+        let fake = FakeBackend()
+        let clock = ManualClock()
+        let restriction = makeRestriction(fake, timeout: .seconds(3), clock: clock)
+        let first = Outcome()
+        let second = Outcome()
+        restriction.apply(allowing: ["a"], completion: first.record)
+        clock.advance(by: .seconds(2))
+        restriction.apply(allowing: ["a", "b"], completion: second.record)
+        clock.advance(by: .seconds(1))
+        check(first.results == [nil], "the older activation's timeout is no failure for its caller")
+        check(
+            !second.called && restriction.allowed == ["a", "b"], "the newer one still waits and stays in force")
+        fake.reply(1)
+        check(second.results == [nil] && fake.alive == [1], "the newer one holds; nothing else is left alive")
     }
 
     section("Restriction: system API missing")
@@ -298,20 +340,5 @@ func restrictionTests() async {
         }
         check(leaks == 0, "after clear and all replies, no assertion is left alive (500 runs)")
         check(unanswered == 0, "every apply gets exactly one answer (500 runs)")
-    }
-}
-
-/// Small deterministic generator so the randomized test is reproducible.
-struct SplitMix: RandomNumberGenerator {
-    var state: UInt64
-
-    init(seed: UInt64) { state = seed }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
     }
 }

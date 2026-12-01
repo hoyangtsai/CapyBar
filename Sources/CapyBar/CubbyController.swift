@@ -3,11 +3,10 @@ import CapyBarCore
 import Observation
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "controller")
+private let logger = Log.logger("controller")
 
 /// Event-driven only: it reacts to app launches and quits and to user actions; nothing
-/// runs on a repeating timer. Accessibility scans happen when the panel or settings
-/// open, plus two one-shot checks after a never-seen app launches.
+/// runs on a repeating timer.
 @MainActor
 @Observable
 final class CubbyController {
@@ -76,8 +75,6 @@ final class CubbyController {
     @ObservationIgnored var onTrustGranted: (() -> Void)?
     /// Makes the panel take keystrokes (set by the status item, which owns the panel).
     @ObservationIgnored var takeKeyboard: (() -> Void)?
-    /// Closes the panel (set by the status item).
-    @ObservationIgnored var closePanel: (() -> Void)?
     /// Opens the panel (set by the status item), to show why a click on an icon failed.
     @ObservationIgnored var showPanel: (() -> Void)?
     /// Called when the shortcut changes, so the status item's tooltip can show it.
@@ -116,49 +113,170 @@ final class CubbyController {
     @ObservationIgnored var onVPNChange: (() -> Void)?
 
     /// Reset when the panel closes.
-    var showsSettings = false
+    var showsSettings = false {
+        // Settings open on Apps each time: that is what people come here for.
+        didSet { if showsSettings, !oldValue { settingsTab = .apps } }
+    }
+
+    enum SettingsTab: Int, CaseIterable { case apps, options }
+
+    var settingsTab = SettingsTab.apps {
+        didSet {
+            guard settingsTab != oldValue else { return }
+            isRecordingHotkey = false
+            navigator.clearRow()
+        }
+    }
+
+    /// The Options tab's rows, in the order drawn, for the keyboard.
+    enum OptionRow: String, CaseIterable {
+        case hideNewApps, showsNotRunningApps, shortcut, vpnStatus, openAtLogin, checksForUpdates
+        /// The link to Login Items, only while macOS waits for the user's approval.
+        case loginApproval
+    }
+
+    /// The zone Tab chose, while the panel still shows it. The navigator hears of a zone
+    /// going only at the next key, so the views ask here.
+    var panelFocus: PanelNavigator.Zone? {
+        navigator.focus.flatMap { panelZones.contains($0) ? $0 : nil }
+    }
+
+    /// The settings row the keyboard chose (a bundle ID or an `OptionRow`), while Tab is
+    /// on the rows.
+    var focusedSettingsRowID: String? {
+        panelFocus == .settingsRows ? navigator.rowID : nil
+    }
+
+    func isFocused(_ option: OptionRow) -> Bool {
+        settingsTab == .options && focusedSettingsRowID == option.rawValue
+    }
+
+    func isFocused(_ entry: AppEntry) -> Bool {
+        settingsTab == .apps && focusedSettingsRowID == entry.bundleID
+    }
+
+    /// Nothing is hidden yet: the panel offers Choose Apps… where the icons would be.
+    var showsChooseApps: Bool {
+        isReady && !isPaused && panelEntries.isEmpty && !isScanning && hidden.isEmpty && !showsSettings
+    }
 
     /// The panel's keyboard state: search query, matches, selection, search field.
-    private(set) var navigator = PanelNavigator(columns: CubbyController.panelColumns)
-
-    /// The gear beside the icons and the gap before it.
-    static let gearWidth: CGFloat = 20
-    static let gearSpacing: CGFloat = 8
-    /// One row of icons (24 pt with 4 pt padding), as tall as the gear.
-    nonisolated static let gearRowHeight: CGFloat = 32
-    /// Icons a row: 24 pt icons with 4 pt padding and 4 pt gaps, in the panel's 276 pt
-    /// less the gear.
-    static let panelColumns = GridLayout.columns(
-        width: 276 - Double(gearWidth + gearSpacing), cell: 32, spacing: 4)
+    private(set) var navigator = PanelNavigator(columns: PanelMetrics.columns)
 
     /// What the panel shows: the icons that match the search, best first.
     var visibleEntries: [PanelEntry] {
         navigator.results.compactMap { panelEntries.indices.contains($0) ? panelEntries[$0] : nil }
     }
 
-    /// Keys only mean something while there are icons to move through; Escape always
-    /// closes.
-    private var acceptsPanelKeys: Bool { isTrusted && !isPaused && !panelEntries.isEmpty }
+    /// Searching and the arrows only mean something while there are icons to move through.
+    private var hasIconKeys: Bool { isTrusted && !isPaused && !panelEntries.isEmpty }
+
+    /// What Tab moves between, in panel order: what the panel shows and can press now.
+    private var panelZones: [PanelNavigator.Zone] {
+        var shown = PanelNavigator.Shown()
+        shown.icons = hasIconKeys
+        shown.resume = isPaused
+        shown.chooseApps = showsChooseApps
+        shown.vpn = vpn != nil && canOpenVPNApp && !isBusy
+        shown.update = Updater.shared.available != nil
+        shown.moveToApplications = canMoveToApplications
+        shown.settings = showsSettings
+        shown.settingsRows = !settingsRows.isEmpty
+        return PanelNavigator.zones(for: shown)
+    }
+
+    /// The open settings tab's rows, by ID, in the order drawn.
+    private var settingsRows: [String] {
+        switch settingsTab {
+        case .apps: return appEntries.map(\.bundleID)
+        case .options:
+            return OptionRow.allCases.filter { $0 != .loginApproval || loginItemNeedsApproval }.map(\.rawValue)
+        }
+    }
 
     /// A key-down while the panel is open, already translated (`PanelKeyRoute`). Returns
-    /// what the panel must do; `.ignored` lets the event go on to the system.
-    func handlePanelKey(_ route: PanelKeyRoute) -> PanelNavigator.Effect {
-        guard acceptsPanelKeys else { return route == .key(.escape) ? .close : .ignored }
-        let effect: PanelNavigator.Effect
+    /// what the panel must do; `.ignored` lets the event go on to the system. Escape
+    /// always closes.
+    /// `isRepeat`: the key is held down (`PanelNavigator.handle`).
+    func handlePanelKey(_ route: PanelKeyRoute, isRepeat: Bool = false) -> PanelNavigator.Effect {
+        guard isReady else { return route == .key(.escape) ? .close : .ignored }
+        navigator.setZones(panelZones, rows: settingsRows)
+        if !hasIconKeys {
+            // Without icons there is no search: only Tab, Escape and the keys that work
+            // where Tab went.
+            switch route {
+            case .key(.tab), .key(.backTab), .key(.escape): break
+            case .key(.returnKey), .key(.text(" ")), .key(.left), .key(.right), .key(.up), .key(.down),
+                .key(.moveItemUp), .key(.moveItemDown):
+                if navigator.isOnIcons { return .ignored }
+            default: return .ignored
+            }
+        }
         switch route {
         case .passThrough:
             return .ignored
         case .openSearch:
             navigator.openSearch()
-            effect = .handled
+            return .handled
         case .paste:
             guard let text = NSPasteboard.general.string(forType: .string) else { return .handled }
             navigator.paste(text)
-            effect = .handled
+            return .handled
         case .key(let key):
-            effect = navigator.handle(key)
+            let effect = navigator.handle(key, isRepeat: isRepeat)
+            switch effect {
+            case .activate(.settings):
+                showsSettings.toggle()
+            case .activate(.resume):
+                isPaused = false
+            case .activate(.chooseApps):
+                showsSettings = true
+            case .activate(.moveToApplications):
+                moveToApplications()
+            case .activate(.settingsTabs):
+                settingsTab = settingsTab == .apps ? .options : .apps
+            case .switchTab(let step):
+                settingsTab = SettingsTab(rawValue: settingsTab.rawValue + step) ?? settingsTab
+            case .activate(.settingsRows):
+                if let id = navigator.rowID { pressSettingsRow(id) }
+            case .moveRow(let row, let step):
+                moveSettingsRow(row, by: step)
+            default:
+                return effect
+            }
+            return .handled
         }
-        return effect
+    }
+
+    /// Return or Space on a settings row: flips its switch, or records the shortcut.
+    private func pressSettingsRow(_ id: String) {
+        switch settingsTab {
+        case .apps:
+            guard appEntries.contains(where: { $0.bundleID == id }) else { return }
+            setHidden(!hidden.contains(id), for: id)
+        case .options:
+            switch OptionRow(rawValue: id) {
+            case .hideNewApps: hideNewApps.toggle()
+            case .showsNotRunningApps: showsNotRunningApps.toggle()
+            case .shortcut: isRecordingHotkey = true
+            case .vpnStatus: showsVPNStatus.toggle()
+            case .openAtLogin: if canHide { setOpensAtLogin(!opensAtLogin) }
+            case .checksForUpdates: Updater.shared.checksAutomatically.toggle()
+            case .loginApproval: LoginItem.openSystemSettings()
+            case nil: break
+            }
+        }
+    }
+
+    /// ⌥↑ ⌥↓ on the Apps tab: the same reordering as dragging.
+    private func moveSettingsRow(_ row: Int, by step: Int) {
+        let target = row + step
+        guard settingsTab == .apps, appEntries.indices.contains(row), appEntries.indices.contains(target) else {
+            return
+        }
+        // `moveApps` takes List's destination: the index before the move.
+        // The choice is kept by bundle ID, so it moves with the row.
+        moveApps(from: IndexSet(integer: row), to: step > 0 ? target + 1 : target)
     }
 
     /// The field's clear button.
@@ -311,14 +429,14 @@ final class CubbyController {
         let own = Bundle.main.bundleURL
         func resolved() -> String? {
             guard !bundleID.isEmpty else { return nil }
-            return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map(canonicalPath)
+            return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map(AppIdentity.canonicalPath)
         }
-        var problem = InstallLocation.problem(bundlePath: canonicalPath(own), resolvedPath: resolved())
+        var problem = InstallLocation.problem(bundlePath: AppIdentity.canonicalPath(own), resolvedPath: resolved())
         // Right after a move, LaunchServices may still point at the download's
         // translocated view or at the trashed copy: register this copy and look again.
         if case .otherCopy(let path) = problem, path.map(InstallLocation.isLeftover) ?? true {
             LSRegisterURL(own as CFURL, true)
-            problem = InstallLocation.problem(bundlePath: canonicalPath(own), resolvedPath: resolved())
+            problem = InstallLocation.problem(bundlePath: AppIdentity.canonicalPath(own), resolvedPath: resolved())
         }
         return problem
     }
@@ -343,20 +461,6 @@ final class CubbyController {
     /// The panel offers the move a downloaded copy makes by itself at launch.
     var canMoveToApplications: Bool {
         installProblem == .outsideApplications && AppMover.canMove(bundleID: ownID) && !isMoving
-    }
-
-    private static func canonicalPath(_ url: URL) -> String {
-        url.standardizedFileURL.resolvingSymlinksInPath().path
-    }
-
-    /// True when LaunchServices resolves `bundleID` to exactly the bundle at `url`, which
-    /// is the copy MenuBarAgent matches by bundle ID.
-    static func isResolvedCopy(bundleID: String, at url: URL?) -> Bool {
-        guard !bundleID.isEmpty, let url,
-            let resolved = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-        else { return false }
-        return resolved.standardizedFileURL.resolvingSymlinksInPath()
-            == url.standardizedFileURL.resolvingSymlinksInPath()
     }
 
     // MARK: - Lifecycle
@@ -470,7 +574,9 @@ final class CubbyController {
         lastClick = .now
         if let entry = panelEntries.first(where: { $0.bundleID == bundleID && $0.isRunning }) {
             open(entry)
-        } else if let item = items.first(where: { $0.bundleID == bundleID }), Self.isRunning(bundleID, pid: item.pid) {
+        } else if let item = items.first(where: { $0.bundleID == bundleID }),
+            AppIdentity.isRunning(bundleID, pid: item.pid)
+        {
             open(item)
         } else if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty {
             launch(bundleID)
@@ -499,13 +605,15 @@ final class CubbyController {
         onHotkeyChange?()
     }
 
+    // MARK: - Running apps
+
     /// Launches come in bursts (a login, System Settings starting its helpers), so
     /// changes are coalesced before acting on them. Exception: a hidden app that just
     /// launched is handled at once, so its icon does not flash before the restriction
     /// catches it.
     private func scheduleRunningAppsCheck() {
         if agentWatch.observe(MenuBarAgentWatch.currentPID()) {
-            logger.info("MenuBarAgent restarted")
+            logger.info("MenuBarAgent restarted \(LogEvent.agentRestarted.tag(), privacy: .public)")
             keeper.trigger(.agentRestarted)
         }
         if !hidden.isEmpty, !runningBundleIDs.subtracting(lastRunning).isDisjoint(with: hidden) {
@@ -635,9 +743,7 @@ final class CubbyController {
     private func send(force: Bool, completion: @escaping @MainActor (Restriction.Failure?) -> Void) {
         let running = runningBundleIDs
         guard wantsRestriction(running: running) else {
-            restriction.clear()
-            hidingProblem = nil  // nothing to hide, so nothing refused
-            updateClockBridge()
+            clearRestriction()
             completion(nil)
             return
         }
@@ -649,6 +755,13 @@ final class CubbyController {
             self?.updateClockBridge()
             completion(failure)
         }
+    }
+
+    /// Nothing to hide, so nothing refused either.
+    private func clearRestriction() {
+        restriction.clear()
+        hidingProblem = nil
+        updateClockBridge()
     }
 
     // MARK: - Clock
@@ -771,9 +884,7 @@ final class CubbyController {
         if !Allowlist.needsRestriction(
             running: running, hidden: hidden, revealed: revealed, roomFor: roomFor, ownBundleID: ownID)
         {
-            restriction.clear()
-            hidingProblem = nil
-            updateClockBridge()
+            clearRestriction()
         }
     }
 
@@ -794,7 +905,6 @@ final class CubbyController {
         refreshLoginItem()
         let trusted = MenuBarScanner.isTrusted
         if trusted != isTrusted { isTrusted = trusted }
-        if !isTrusted { watchForTrust() }
         guard isTrusted, !isScanning else { return }
         isScanning = true
         let own = ownID
@@ -920,13 +1030,14 @@ final class CubbyController {
 
     // MARK: - Opening a hidden item
 
-    /// What a click on a panel entry does.
-    func open(_ entry: PanelEntry) {
+    /// What a click on a panel entry does. `secondary` (a right click) asks for the
+    /// item's right-click menu; an app not running just launches either way.
+    func open(_ entry: PanelEntry, secondary: Bool = false) {
         lastClick = .now
         if let item = entry.item {
-            open(item)
+            open(item, secondary: secondary)
         } else if let pid = entry.pid {
-            openUnscanned(bundleID: entry.bundleID, pid: pid)
+            openUnscanned(bundleID: entry.bundleID, pid: pid, secondary: secondary)
         } else {
             launch(entry.bundleID)
         }
@@ -934,29 +1045,21 @@ final class CubbyController {
 
     /// A hidden app whose icon was never laid out: reveal it, wait until its status
     /// items show up in Accessibility, then open the first one like any other item.
-    private func openUnscanned(bundleID: String, pid: pid_t) {
-        guard !isBusy else { return }
-        // A reveal sent while lifted for the clock would wait for Notification Center.
-        restoreAfterClock()
-        guard isTrusted else {
-            notes.post(.general("CapyBar needs Accessibility permission."))
-            return
-        }
+    private func openUnscanned(bundleID: String, pid: pid_t, secondary: Bool) {
+        guard canReveal() else { return }
         // The entry may be older than the last quit; never read another process's items
         // under this app's name.
-        guard Self.isRunning(bundleID, pid: pid) else {
+        guard AppIdentity.isRunning(bundleID, pid: pid) else {
             rebuildEntries()
             return
         }
-        isBusy = true
-        notes.clearReport()
-        revealed.insert(bundleID)
-        apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid) }
+        beginReveal(bundleID)
+        apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid, secondary: secondary) }
     }
 
     /// Waits until the revealed app's status items show up, then opens the first one. An
     /// icon macOS folded behind its overflow arrow gets one more try with room made.
-    private func waitForUnscanned(bundleID: String, pid: pid_t) {
+    private func waitForUnscanned(bundleID: String, pid: pid_t, secondary: Bool) {
         let timeout = Self.revealTimeout
         revealQueue.async { [weak self] in
             let found = MenuBarScanner.waitForItems(pid: pid, bundleID: bundleID, timeout: timeout)
@@ -964,17 +1067,15 @@ final class CubbyController {
             let hasSlot = found.isEmpty && MenuBarScanner.hasSlot(pid: pid)
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                guard let first = found.first, Self.isRunning(bundleID, pid: pid) else {
-                    missedIcon(bundleID: bundleID, pid: pid, hasSlot: hasSlot)
+                guard let first = found.first, AppIdentity.isRunning(bundleID, pid: pid) else {
+                    missedIcon(bundleID: bundleID, pid: pid, hasSlot: hasSlot, secondary: secondary)
                     return
                 }
                 // Now that the icons exist, the cubby lists them one by one.
                 items.removeAll { $0.pid == pid }
                 items.append(contentsOf: found)
                 rebuildEntries()
-                presser.press(first, preferred: prefs.preferredMethod(for: bundleID)) { [weak self] outcome in
-                    self?.finishOpen(first, outcome)
-                }
+                press(first, secondary: secondary)
             }
         }
     }
@@ -983,7 +1084,7 @@ final class CubbyController {
     /// none at all, so it leaves the cubby. A menu-bar-only app exists for its icon, so it
     /// stays: this was more likely a slow app. A folded icon stays too, after one more try
     /// with every other icon hidden.
-    private func missedIcon(bundleID: String, pid: pid_t, hasSlot: Bool) {
+    private func missedIcon(bundleID: String, pid: pid_t, hasSlot: Bool, secondary: Bool) {
         guard let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == bundleID else {
             endReveal(bundleID)
             rebuildEntries()
@@ -992,7 +1093,7 @@ final class CubbyController {
         let missing = Allowlist.missingIcon(isDockApp: app.activationPolicy == .regular, hasSlot: hasSlot)
         if Allowlist.makesRoom(for: missing, madeRoom: roomFor != nil) {
             roomFor = bundleID
-            apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid) }
+            apply { [weak self] in self?.waitForUnscanned(bundleID: bundleID, pid: pid, secondary: secondary) }
             return
         }
         endReveal(bundleID)
@@ -1021,45 +1122,54 @@ final class CubbyController {
     }
 
     /// Reveals the item's app for a moment, opens its menu, hides it again once closed.
-    func open(_ item: MenuBarItem) {
-        guard !isBusy else { return }
+    func open(_ item: MenuBarItem, secondary: Bool = false) {
+        guard canReveal() else { return }
+        beginReveal(item.bundleID)
+        apply { [weak self] in self?.press(item, secondary: secondary) }
+    }
+
+    /// Not while another reveal runs, and only with Accessibility.
+    private func canReveal() -> Bool {
+        guard !isBusy else { return false }
+        // A reveal sent while lifted for the clock would wait for Notification Center.
         restoreAfterClock()
         guard isTrusted else {
             notes.post(.general("CapyBar needs Accessibility permission."))
-            return
+            return false
         }
+        return true
+    }
+
+    private func beginReveal(_ bundleID: String) {
         isBusy = true
         notes.clearReport()
-        revealed.insert(item.bundleID)
-        apply { [weak self] in
-            guard let self else { return }
-            presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID)) { [weak self] outcome in
-                self?.finishOpen(item, outcome)
-            }
+        revealed.insert(bundleID)
+    }
+
+    private func press(_ item: MenuBarItem, secondary: Bool) {
+        presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID), secondary: secondary) {
+            [weak self] outcome in
+            self?.finishOpen(item, outcome, secondary: secondary)
         }
     }
 
     /// An item that was not drawn gets one more try with every other icon hidden.
-    private func finishOpen(_ item: MenuBarItem, _ outcome: PressOutcome) {
+    private func finishOpen(_ item: MenuBarItem, _ outcome: PressOutcome, secondary: Bool) {
         let app = NSRunningApplication(processIdentifier: item.pid)
-        let isSameApp = app?.bundleIdentifier == item.bundleID
-        let isResolvedCopy = Self.isResolvedCopy(bundleID: item.bundleID, at: app?.bundleURL)
+        let isSameApp = AppIdentity.isRunning(item.bundleID, pid: item.pid)
+        let isResolvedCopy = AppIdentity.isResolvedCopy(bundleID: item.bundleID, at: app?.bundleURL)
         if Allowlist.makesRoom(
             after: outcome, isSameApp: isSameApp, isResolvedCopy: isResolvedCopy, madeRoom: roomFor != nil)
         {
             roomFor = item.bundleID
-            apply { [weak self] in
-                guard let self else { return }
-                presser.press(item, preferred: prefs.preferredMethod(for: item.bundleID)) { [weak self] outcome in
-                    self?.finishOpen(item, outcome)
-                }
-            }
+            apply { [weak self] in self?.press(item, secondary: secondary) }
             return
         }
         endReveal(item.bundleID)
         switch outcome {
         case .finished(let method):
-            prefs.setPreferredMethod(method, for: item.bundleID)
+            // A right click says nothing about how a left click opens this app.
+            if !secondary { prefs.setPreferredMethod(method, for: item.bundleID) }
         case .notDrawn:
             let app = NSRunningApplication(processIdentifier: item.pid)
             let name = Self.appName(item.bundleID)
@@ -1090,10 +1200,6 @@ final class CubbyController {
         let name = (FileManager.default.displayName(atPath: url.path) as NSString).deletingPathExtension
         return AppEntry(
             bundleID: bundleID, name: name, icon: NSWorkspace.shared.icon(forFile: url.path), isRunning: false)
-    }
-
-    private static func isRunning(_ bundleID: String, pid: pid_t) -> Bool {
-        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == bundleID
     }
 
     private static func appName(_ bundleID: String) -> String {

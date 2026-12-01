@@ -3,7 +3,7 @@ import ApplicationServices
 import Synchronization
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "clock")
+private let logger = Log.logger("clock")
 
 /// A press while the panel is open, as the tap classifies it.
 package enum ClockPress: Sendable, Equatable {
@@ -151,6 +151,38 @@ package struct ClockGate<Event> {
     }
 }
 
+/// When to look for the clock again after a look found none. A restarted MenuBarAgent
+/// destroys its clock at once but draws the new one about half a second later, and nothing
+/// else says when, so the look is repeated a few times and then given up until the next
+/// event (a new screen layout, a click session).
+package struct ClockSearch: Equatable {
+    /// About 16 s in all: launchd holds a MenuBarAgent that keeps dying back for ~7 s.
+    package static let delays: [TimeInterval] = [0.25, 0.5, 1, 2, 4, 8]
+
+    private var attempt = 0
+    /// A retry is waiting: another look that finds nothing doesn't start a second one.
+    package private(set) var isScheduled = false
+
+    package init() {}
+
+    /// The result of a look. Returns the delay before the next one, or nil for none.
+    package mutating func looked(found: Bool) -> TimeInterval? {
+        if found {
+            attempt = 0
+            return nil
+        }
+        guard !isScheduled, attempt < Self.delays.count else { return nil }
+        defer { attempt += 1 }
+        isScheduled = true
+        return Self.delays[attempt]
+    }
+
+    /// The scheduled retry is starting its look.
+    package mutating func retryStarted() {
+        isScheduled = false
+    }
+}
+
 /// What a session needs from the system. `SystemClockEnvironment` does the real work;
 /// tests script the answers.
 package protocol ClockEnvironment: AnyObject, Sendable {
@@ -163,8 +195,8 @@ package protocol ClockEnvironment: AnyObject, Sendable {
     func now() -> TimeInterval
     /// The clock's frame on every display (global, top-left origin).
     func clockFrames() -> [CGRect]
-    /// Blocks until MenuBarAgent answers Accessibility, which it does only once a lift has
-    /// taken effect. False when it doesn't answer.
+    /// Asks MenuBarAgent once over Accessibility; it answers only once a lift has taken
+    /// effect. False when it doesn't answer in time.
     func waitForMenuBarAgent() -> Bool
     /// Notification Center's display-tall windows on screen: its panel, or a banner.
     func centerWindows() -> Set<CGWindowID>
@@ -311,16 +343,6 @@ package final class ClockEngine: @unchecked Sendable {
         panelWindows = windows
         panelSharesBannerWindow = true
         return true
-    }
-
-    /// The panel's own window still up, or a window showing Edit Widgets. Unreadable
-    /// counts as open, so a press never reopens it.
-    package func isPanelOpen() -> Bool {
-        let windows = env.centerWindows()
-        panelWindows.formIntersection(windows)
-        guard !windows.isEmpty else { return false }
-        if !panelWindows.isEmpty { return true }
-        return env.showsPanelControls() ?? true
     }
 
     private func waitForPanel(excluding before: Set<CGWindowID>) -> Bool {
@@ -490,6 +512,8 @@ final class ClockTap: @unchecked Sendable {
     /// Tells when the clock's text changes (every minute, or its format), so its frame is
     /// read again then rather than on a timer. Used on `queue` only.
     private var clockObserver: (observer: AXObserver, pid: pid_t)?
+    /// Used on `queue` only.
+    private var clockSearch = ClockSearch()
     var isStopped: Bool { withLockHeld { stopped } }
     private let queue = DispatchQueue(label: "app.capybar.clock", qos: .userInteractive)
     private let restoreOnMain: @MainActor @Sendable () -> Void
@@ -521,10 +545,24 @@ final class ClockTap: @unchecked Sendable {
     /// Reads the clock's frame again, and (re)subscribes to its changes when MenuBarAgent
     /// is new. Any thread.
     func refreshClocks() {
-        queue.async { [self] in
-            engine.refreshClocks()
-            watchClock()
+        queue.async { [self] in lookForClock() }
+    }
+
+    /// On `queue`. A look that finds no clock (MenuBarAgent restarting) is repeated a few
+    /// times: until a clock is watched again, nothing else would read it.
+    private func lookForClock(isRetry: Bool = false) {
+        if isRetry { clockSearch.retryStarted() }
+        // Watch first, then read: a clock drawn between the two would otherwise be
+        // watched with no frame, and no retry left to read one.
+        watchClock()
+        engine.refreshClocks()
+        let found = clockObserver != nil
+        if isRetry, found { logger.info("clock: found again") }
+        guard let delay = clockSearch.looked(found: found), !isStopped else {
+            if isRetry, !found, !isStopped { logger.error("clock: not in the menu bar, stopped looking") }
+            return
         }
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in self?.lookForClock(isRetry: true) }
     }
 
     /// The clock was rebuilt: watch the new one.
@@ -666,8 +704,7 @@ final class ClockTap: @unchecked Sendable {
                 let engine = engine!
                 queue.async {
                     let outcome = engine.run()
-                    engine.refreshClocks()
-                    self.watchClock()
+                    self.lookForClock()
                     logger.info("clock session done: \(outcome.rawValue, privacy: .public)")
                 }
             }
@@ -746,7 +783,6 @@ final class ClockTap: @unchecked Sendable {
 /// The real restriction, clock and Notification Center.
 final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
 
-    static let menuBarAgentID = "com.apple.MenuBarAgent"
     static let clockID = "com.apple.menuextra.clock"
     static let notificationCenterID = "com.apple.notificationcenterui"
     static let panelControlID = "widget-editor-button"
@@ -813,10 +849,7 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
     }
 
     private var agent: AXUIElement? {
-        guard let pid = agentPID else { return nil }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, Self.messagingTimeout)
-        return app
+        agentPID.map { MenuBarScanner.application($0, timeout: Self.messagingTimeout) }
     }
 
     func clockFrames() -> [CGRect] {
@@ -825,7 +858,8 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
 
     /// bar > group > menu extra.
     func clockElements() -> [AXUIElement] {
-        guard let agent, let bar = MenuBarScanner.elementAttribute(agent, "AXExtrasMenuBar") else { return [] }
+        guard let agent, let bar = MenuBarScanner.elementAttribute(agent, MenuBarScanner.extrasMenuBar)
+        else { return [] }
         return MenuBarScanner.elementsAttribute(bar, kAXChildrenAttribute).flatMap { group in
             ([group] + MenuBarScanner.elementsAttribute(group, kAXChildrenAttribute)).filter {
                 MenuBarScanner.stringAttribute($0, kAXIdentifierAttribute) == Self.clockID
@@ -833,13 +867,11 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
         }
     }
 
-    var agentPID: pid_t? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: Self.menuBarAgentID).first?.processIdentifier
-    }
+    var agentPID: pid_t? { MenuBarAgentWatch.currentPID() }
 
     func waitForMenuBarAgent() -> Bool {
         guard let agent else { return false }
-        return MenuBarScanner.elementAttribute(agent, "AXExtrasMenuBar") != nil
+        return MenuBarScanner.elementAttribute(agent, MenuBarScanner.extrasMenuBar) != nil
     }
 
     private var centerPIDs: Set<pid_t> {
@@ -849,34 +881,20 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
     }
 
     /// Owner, layer and bounds only: no Screen Recording needed.
-    private func windows(where include: (pid_t, Int, CGRect) -> Bool) -> Set<CGWindowID> {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
-        else { return [] }
-        return Set(
-            list.compactMap { info in
-                guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-                    let id = info[kCGWindowNumber as String] as? CGWindowID,
-                    let layer = info[kCGWindowLayer as String] as? Int,
-                    let bounds = (info[kCGWindowBounds as String] as? NSDictionary)
-                        .flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) }),
-                    include(pid, layer, bounds)
-                else { return nil }
-                return id
-            })
-    }
-
     func centerWindows() -> Set<CGWindowID> {
         let owners = centerPIDs
         let minimumHeight = (ItemPresser.activeDisplayBounds().map(\.height).min() ?? 0) / 2
         guard !owners.isEmpty, minimumHeight > 0 else { return [] }
-        return windows { pid, layer, bounds in owners.contains(pid) && layer >= 0 && bounds.height >= minimumHeight }
+        return Set(
+            ItemPresser.onScreenWindows()
+                .filter { owners.contains($0.pid) && $0.layer >= 0 && $0.bounds.height >= minimumHeight }
+                .map(\.id))
     }
 
     func showsPanelControls() -> Bool? {
         var readable = false
         for pid in centerPIDs {
-            let app = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(app, Self.messagingTimeout)
+            let app = MenuBarScanner.application(pid, timeout: Self.messagingTimeout)
             guard MenuBarScanner.rawAttribute(app, kAXWindowsAttribute) != nil else { continue }
             readable = true
             for window in MenuBarScanner.elementsAttribute(app, kAXWindowsAttribute)
@@ -899,7 +917,7 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
 
     func menusOpen() -> Bool {
         let level = Int(CGWindowLevelForKey(.popUpMenuWindow))
-        return !windows { _, layer, _ in layer == level }.isEmpty
+        return ItemPresser.onScreenWindows().contains { $0.layer == level }
     }
 
     func releaseHeldPress() {

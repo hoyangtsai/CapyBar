@@ -37,6 +37,8 @@ public enum MenuBarScanner {
     /// Per-element IPC timeout. Unresponsive helper processes would otherwise stall a
     /// sweep for the default 6 s each.
     static let messagingTimeout: Float = 0.25
+    /// The attribute holding an app's status items.
+    static let extrasMenuBar = "AXExtrasMenuBar"
     /// Apps read in parallel, so a few hung apps cost one timeout, not one each.
     static let sweepWidth = 8
     /// The longest MenuBarAgent's windows are read in one scan. MenuBarAgent stops
@@ -109,11 +111,8 @@ public enum MenuBarScanner {
     /// Processes owning an element in MenuBarAgent's windows (one per display), or nil
     /// when MenuBarAgent is not running, does not answer or runs out of `slotBudget`.
     static func agentSlotPIDs() -> Set<pid_t>? {
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: MenuBarAgentWatch.bundleID)
-        guard let agent = running.first(where: { !$0.isTerminated }) else { return nil }
-        let agentPID = agent.processIdentifier
-        let root = AXUIElementCreateApplication(agentPID)
-        AXUIElementSetMessagingTimeout(root, messagingTimeout)
+        guard let agentPID = MenuBarAgentWatch.currentPID() else { return nil }
+        let root = application(agentPID)
         // MenuBarAgent always has a window per display: none means it did not answer.
         let windows = elementsAttribute(root, kAXWindowsAttribute)
         guard !windows.isEmpty else { return nil }
@@ -181,13 +180,18 @@ public enum MenuBarScanner {
     }
 
     static func children(pid: pid_t) -> [AXUIElement] {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, messagingTimeout)
-        guard let bar = elementAttribute(app, "AXExtrasMenuBar") else { return [] }
+        guard let bar = elementAttribute(application(pid), extrasMenuBar) else { return [] }
         AXUIElementSetMessagingTimeout(bar, messagingTimeout)
         let kids = elementsAttribute(bar, kAXChildrenAttribute)
         for kid in kids { AXUIElementSetMessagingTimeout(kid, messagingTimeout) }
         return kids
+    }
+
+    /// The app's Accessibility element, answering within `timeout` (the default is seconds).
+    static func application(_ pid: pid_t, timeout: Float = messagingTimeout) -> AXUIElement {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, timeout)
+        return app
     }
 
     static func label(of element: AXUIElement) -> String? {

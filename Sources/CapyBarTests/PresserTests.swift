@@ -15,6 +15,7 @@ final class ScriptedEnvironment: PressEnvironment {
 
     private(set) var axPresses = 0
     private(set) var clicks: [CGPoint] = []
+    private(set) var secondaryClicks: [CGPoint] = []
     private(set) var closedWaits: [Set<CGWindowID>] = []
     private var menuQueries = 0
 
@@ -38,8 +39,8 @@ final class ScriptedEnvironment: PressEnvironment {
     }
 
     func safeClickPoint(_ item: MenuBarItem) -> CGPoint? { safePoint }
-    func click(at point: CGPoint) -> Bool {
-        clicks.append(point)
+    func click(at point: CGPoint, secondary: Bool) -> Bool {
+        if secondary { secondaryClicks.append(point) } else { clicks.append(point) }
         return true
     }
     func waitUntilClosed(_ windows: Set<CGWindowID>, pid: pid_t) { closedWaits.append(windows) }
@@ -96,7 +97,8 @@ func presserTests() {
         env.axResults = [(false, 60.0)]
         let outcome = ItemPresser.run(item, preferred: .accessibility, env: env)
         check(
-            outcome == .noResponse && env.clicks.isEmpty, "hung app (timeout, nothing on screen): no response, no click"
+            outcome == .noResponse && env.clicks.isEmpty,
+            "hung app (timeout, nothing on screen): no response, no click"
         )
     }
     do {
@@ -184,4 +186,43 @@ func presserTests() {
     check(
         !ItemPresser.isInMenuBar(CGRect(x: 5000, y: 4, width: 30, height: 24), displays: [laptop]),
         "frame off every display is refused")
+
+    section("ItemPresser: right click")
+    do {
+        let env = ScriptedEnvironment()
+        env.menuWindowScript = { query, _ in query == 0 ? menu : [] }
+        let outcome = ItemPresser.run(item, preferred: .accessibility, secondary: true, env: env)
+        check(outcome == .finished(.click), "a right click that opens a menu: finished")
+        check(
+            env.secondaryClicks.count == 1 && env.clicks.isEmpty && env.axPresses == 0,
+            "only the right click is sent, no left press on top of its menu")
+        check(env.closedWaits == [menu], "waits for the right-click menu to close")
+    }
+    do {
+        let env = ScriptedEnvironment()
+        // Nothing for the right click (query 0) nor the late look (query 1); AXPress opens it.
+        env.menuWindowScript = { query, _ in query == 2 ? menu : [] }
+        let outcome = ItemPresser.run(item, preferred: .accessibility, secondary: true, env: env)
+        check(
+            outcome == .finished(.accessibility) && env.secondaryClicks.count == 1 && env.axPresses == 1,
+            "an app that ignores right clicks opens its menu the usual way")
+    }
+    do {
+        let env = ScriptedEnvironment()
+        env.safePoint = nil
+        // Query 0 is the look for a late menu before AXPress, query 1 follows AXPress.
+        env.menuWindowScript = { query, _ in query == 1 ? menu : [] }
+        let outcome = ItemPresser.run(item, preferred: .accessibility, secondary: true, env: env)
+        check(
+            outcome == .finished(.accessibility) && env.secondaryClicks.isEmpty,
+            "no safe point: no right click is posted, Accessibility opens it")
+    }
+    do {
+        let env = ScriptedEnvironment()
+        env.menuWindowScript = { query, _ in query == 1 ? menu : [] }
+        let outcome = ItemPresser.run(item, preferred: .accessibility, secondary: true, env: env)
+        check(
+            outcome == .finished(.click) && env.axPresses == 0,
+            "right-click menu that opens late is not pressed again on top")
+    }
 }

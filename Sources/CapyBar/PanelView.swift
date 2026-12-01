@@ -11,7 +11,7 @@ import SwiftUI
 struct PanelView: View {
     let controller: CubbyController
     /// Opens the entry's menu, or starts its app when it is not running.
-    let open: (CubbyController.PanelEntry) -> Void
+    let open: (CubbyController.PanelEntry, Bool) -> Void
     let openVPN: () -> Void
 
     var body: some View {
@@ -20,7 +20,7 @@ struct PanelView: View {
                 if isSearchFieldShown {
                     SearchField(controller: controller)
                 }
-                HStack(alignment: .panelFirstRow, spacing: CubbyController.gearSpacing) {
+                HStack(alignment: .panelFirstRow, spacing: PanelMetrics.gearSpacing) {
                     readyContent.frame(maxWidth: .infinity, alignment: .leading)
                     GearButton(controller: controller)
                 }
@@ -30,11 +30,16 @@ struct PanelView: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 4) {
                         if let vpn = controller.vpn {
-                            VPNRow(vpn: vpn, canOpen: controller.canOpenVPNApp, open: openVPN)
-                                .disabled(controller.isBusy)
+                            VPNRow(
+                                vpn: vpn, canOpen: controller.canOpenVPNApp,
+                                isFocused: controller.panelFocus == .vpn, open: openVPN
+                            )
+                            .disabled(controller.isBusy)
                         }
                         if let update = Updater.shared.available {
-                            UpdateRow(version: update.version) { Updater.shared.openDownloadPage() }
+                            UpdateRow(version: update.version, isFocused: controller.panelFocus == .update) {
+                                Updater.shared.openDownloadPage()
+                            }
                         }
                     }
                 }
@@ -48,6 +53,7 @@ struct PanelView: View {
                 if controller.canMoveToApplications {
                     Button("Move to Applications") { controller.moveToApplications() }
                         .controlSize(.small)
+                        .keyboardFocus(controller.panelFocus == .moveToApplications)
                         .help("Move CapyBar into the Applications folder and open it again from there")
                 }
                 if controller.showsSettings {
@@ -59,8 +65,8 @@ struct PanelView: View {
                 VersionLabel().frame(maxWidth: .infinity)
             }
         }
-        .padding(12)
-        .frame(width: 300)
+        .padding(PanelMetrics.padding)
+        .frame(width: PanelMetrics.width)
     }
 
     private var isReady: Bool { controller.isReady }
@@ -106,6 +112,7 @@ struct PanelView: View {
                     .alignedWithGear()
                 Button("Hide Again") { controller.isPaused = false }
                     .controlSize(.small)
+                    .keyboardFocus(controller.panelFocus == .resume)
                     .help("Hide the icons in CapyBar again")
             }
         } else if controller.panelEntries.isEmpty {
@@ -129,7 +136,15 @@ private struct GearButton: View {
                     .font(.system(size: 15))
                     .symbolVariant(controller.showsSettings ? .fill : .none)
                     .foregroundStyle(controller.showsSettings ? Color.accentColor : .secondary)
-                    .frame(width: CubbyController.gearWidth, height: CubbyController.gearRowHeight)
+                    .frame(width: PanelMetrics.gearWidth, height: PanelMetrics.cell)
+                    // As wide as an icon's plate: the gear's own 20 pt would make a sliver.
+                    .background {
+                        if isFocused {
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.accentColor.opacity(0.3))
+                                .padding(.horizontal, (PanelMetrics.gearWidth - PanelMetrics.cell) / 2)
+                        }
+                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -144,13 +159,15 @@ private struct GearButton: View {
                 ProgressView().controlSize(.mini)
             }
         }
-        .alignmentGuide(.panelFirstRow) { $0[.top] + CubbyController.gearRowHeight / 2 }
     }
+
+    /// Tab chose the gear: Return or Space opens or closes settings.
+    private var isFocused: Bool { controller.panelFocus == .settings }
 }
 
 extension VerticalAlignment {
     private enum PanelFirstRow: AlignmentID {
-        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.top] + CubbyController.gearRowHeight / 2 }
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.top] + PanelMetrics.cell / 2 }
     }
 
     /// The middle of the panel's first row: the first row of icons, or the first line of
@@ -171,7 +188,7 @@ extension View {
 /// the icon under the pointer gets a faint plate.
 private struct IconGrid: View {
     let controller: CubbyController
-    let open: (CubbyController.PanelEntry) -> Void
+    let open: (CubbyController.PanelEntry, Bool) -> Void
     @State private var hovered: String?
 
     var body: some View {
@@ -182,15 +199,13 @@ private struct IconGrid: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 32)
         } else {
-            FlowLayout(spacing: 4) {
+            FlowLayout(spacing: PanelMetrics.spacing) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { position, entry in
                     Button {
-                        open(entry)
+                        open(entry, false)
                     } label: {
-                        ItemIcon(icon: entry.icon)
-                            .grayscale(entry.isRunning ? 0 : 1)
-                            .opacity(entry.isRunning ? 1 : 0.5)
-                            .padding(4)
+                        ItemIcon(icon: entry.icon, isRunning: entry.isRunning)
+                            .padding(PanelMetrics.iconPadding)
                             .background(plate(entry, at: position), in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.borderless)
@@ -203,8 +218,13 @@ private struct IconGrid: View {
                             hovered = nil
                         }
                     }
+                    // A right click (or Control-click) opens the item's own right-click menu,
+                    // as it would in the menu bar.
+                    .overlay(SecondaryClickCatcher { open(entry, true) })
                     .help(entry.isRunning ? entry.title : "\(entry.title). Click to open it.")
                     .accessibilityLabel(entry.title)
+                    // VoiceOver's "show menu" (VO-Shift-M) is its right click.
+                    .accessibilityAction(.showMenu) { open(entry, true) }
                 }
             }
         }
@@ -213,8 +233,40 @@ private struct IconGrid: View {
     /// The keyboard selection (what Return opens) is accent; the pointer gets a neutral
     /// fill, so the two never look alike when they are on different icons.
     private func plate(_ entry: CubbyController.PanelEntry, at position: Int) -> Color {
-        if controller.navigator.selection == position { return .accentColor.opacity(0.3) }
+        let navigator = controller.navigator
+        if navigator.isOnIcons, navigator.selection == position { return .accentColor.opacity(0.3) }
         return hovered == entry.id && !controller.isBusy ? .primary.opacity(0.08) : .clear
+    }
+}
+
+/// Takes right clicks and Control-clicks and lets every other click through to the view
+/// below it. SwiftUI buttons on macOS ignore the right mouse button.
+private struct SecondaryClickCatcher: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> CatcherView { CatcherView() }
+    func updateNSView(_ view: CatcherView, context: Context) { view.action = action }
+
+    final class CatcherView: NSView {
+        var action: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent, Self.isSecondary(event) else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func rightMouseDown(with event: NSEvent) {}
+        override func rightMouseUp(with event: NSEvent) { action?() }
+        override func mouseDown(with event: NSEvent) {}
+        override func mouseUp(with event: NSEvent) { action?() }
+
+        static func isSecondary(_ event: NSEvent) -> Bool {
+            switch event.type {
+            case .rightMouseDown, .rightMouseUp: true
+            case .leftMouseDown, .leftMouseUp: event.modifierFlags.contains(.control)
+            default: false
+            }
+        }
     }
 }
 
@@ -223,6 +275,7 @@ private struct IconGrid: View {
 private struct VPNRow: View {
     let vpn: VPNStatus
     let canOpen: Bool
+    let isFocused: Bool
     let open: () -> Void
 
     var body: some View {
@@ -250,7 +303,8 @@ private struct VPNRow: View {
             circleColor: vpn.isConnected ? .accentColor : .primary.opacity(0.08),
             title: vpn.name,
             subtitle: state,
-            trailingSymbol: canOpen ? "chevron.right" : nil)
+            trailingSymbol: canOpen ? "chevron.right" : nil,
+            isFocused: isFocused)
     }
 
     private var state: String { vpn.isConnected ? "Connected" : "Not Connected" }
@@ -261,26 +315,23 @@ private struct EmptyCubby: View {
     let controller: CubbyController
 
     var body: some View {
-        if showsButton {
+        if controller.showsChooseApps {
             // One row, as tall as a row of icons, so the gear sits level with both.
-            HStack(spacing: CubbyController.gearSpacing) {
+            HStack(spacing: PanelMetrics.gearSpacing) {
                 Text(text).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Button("Choose Apps…") { controller.showsSettings = true }
                     .controlSize(.small)
+                    .keyboardFocus(controller.panelFocus == .chooseApps)
                     .help("Choose the apps to hide")
             }
-            .frame(minHeight: CubbyController.gearRowHeight)
+            .frame(minHeight: PanelMetrics.cell)
         } else {
             Text(text)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .alignedWithGear()
         }
-    }
-
-    private var showsButton: Bool {
-        !controller.isScanning && controller.hidden.isEmpty && !controller.showsSettings
     }
 
     private var text: String {
@@ -297,6 +348,7 @@ private struct EmptyCubby: View {
 /// and quiet, so it never competes with the icons.
 private struct UpdateRow: View {
     let version: String
+    let isFocused: Bool
     let download: () -> Void
 
     var body: some View {
@@ -308,7 +360,8 @@ private struct UpdateRow: View {
                 title: "Update to \(version)",
                 subtitle: "Opens the download page",
                 // It leaves for the browser.
-                trailingSymbol: "arrow.up.right")
+                trailingSymbol: "arrow.up.right",
+                isFocused: isFocused)
         }
         .buttonStyle(.plain)
         .focusable(false)
@@ -320,11 +373,9 @@ private struct UpdateRow: View {
     }
 }
 
-/// A row of the section under the icons, like a row of the system's Wi-Fi menu: the
-/// glyph in a circle, title over subtitle, and a plate only under the pointer and only
-/// when the row does something (it has a trailing glyph). The trailing glyph sits in the
-/// same column as the gear above; the plate reaches past the content, so the content
-/// keeps the full width.
+/// A row under the icons, like a row of the system's Wi-Fi menu. The plate shows under
+/// the pointer only when the row does something; Tab's focus gets the accent, like a
+/// selected icon.
 private struct PanelRow: View {
     let symbol: String
     let symbolColor: Color
@@ -332,6 +383,7 @@ private struct PanelRow: View {
     let title: String
     let subtitle: String
     let trailingSymbol: String?
+    var isFocused = false
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
 
@@ -355,17 +407,22 @@ private struct PanelRow: View {
                 Image(systemName: trailingSymbol)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.tertiary)
-                    .frame(width: CubbyController.gearWidth)
+                    .frame(width: PanelMetrics.gearWidth)
             }
         }
         .padding(.vertical, 3)
         .background {
             RoundedRectangle(cornerRadius: 6)
-                .fill(Color.primary.opacity(trailingSymbol != nil && isHovered && isEnabled ? 0.08 : 0))
+                .fill(plate)
                 .padding(.horizontal, -6)
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
+    }
+
+    private var plate: Color {
+        if isFocused { return .accentColor.opacity(0.3) }
+        return .primary.opacity(trailingSymbol != nil && isHovered && isEnabled ? 0.08 : 0)
     }
 }
 
@@ -389,11 +446,8 @@ struct VersionLabel: View {
     }
 }
 
-/// Shown while searching: body-size text like the rest of the panel, no box, a hairline
-/// under it. It
-/// only displays the query: typing reaches the panel through the key monitor, so nothing
-/// depends on which view has the focus, and every arrow key keeps moving through the
-/// icons. The caret is drawn so the field reads as ready to type into.
+/// Shows the query only. Keys reach the panel through the key monitor, so arrow keys
+/// keep moving through the icons.
 private struct SearchField: View {
     let controller: CubbyController
 
@@ -422,7 +476,7 @@ private struct SearchField: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
-                        .frame(width: CubbyController.gearWidth)
+                        .frame(width: PanelMetrics.gearWidth)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -446,12 +500,8 @@ private struct SearchField: View {
     @State private var lastEdit = Date()
 }
 
-/// A text caret that blinks like the system's: hard on and off every half second, and
-/// solid again from each keystroke. It never animates, so it sits right after the text
-/// from the first frame and moves with it at once. The redraws are paced by a timeline
-/// that runs only while the field is on screen, and stop with the panel. Steady when
-/// Reduce Motion is on. Gone, with its place kept, while the keys go elsewhere (the
-/// shortcut recorder).
+/// Blinks like the system caret, solid again after each keystroke. Steady with Reduce
+/// Motion; hidden (space kept) while keys go elsewhere.
 private struct Caret: View {
     /// The last edit; the caret shows solid from here.
     let since: Date
@@ -486,7 +536,7 @@ private struct Caret: View {
 private struct Notice<Action: View>: View {
     let symbol: String
     let title: String
-    var detail: String?
+    let detail: String
     @ViewBuilder var action: Action
 
     var body: some View {
@@ -499,13 +549,11 @@ private struct Notice<Action: View>: View {
                 .font(.headline)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if let detail {
-                Text(detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(detail)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             action.padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
@@ -563,21 +611,27 @@ private struct FlowLayout: Layout {
 
 /// The app's icon stands in for its menu bar icon: macOS 27 gives no way to get the
 /// real one without recording the screen.
-private struct ItemIcon: View {
+/// An app's icon, or a dashed placeholder; dimmed while the app isn't running.
+struct ItemIcon: View {
     let icon: NSImage?
+    var isRunning = true
+    var size = PanelMetrics.icon
 
     var body: some View {
-        if let icon {
-            Image(nsImage: icon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 24, height: 24)
-        } else {
-            Image(systemName: "app.dashed")
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
+        Group {
+            if let icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+            } else {
+                Image(systemName: "app.dashed")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.secondary)
+            }
         }
+        .frame(width: size, height: size)
+        .grayscale(isRunning ? 0 : 1)
+        .opacity(isRunning ? 1 : 0.5)
     }
 }

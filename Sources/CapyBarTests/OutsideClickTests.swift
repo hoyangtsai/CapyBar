@@ -48,9 +48,12 @@ func outsideClickTests() {
 
     section("Panel closes on a click outside it")
     do {
-        check(OutsideClickWatcher.isOutside(elsewhere, of: [panel, icon]), "point away from panel and icon is outside")
+        check(
+            OutsideClickWatcher.isOutside(elsewhere, of: [panel, icon]),
+            "point away from panel and icon is outside")
         check(!OutsideClickWatcher.isOutside(insidePanel, of: [panel, icon]), "point in the panel is inside")
-        check(!OutsideClickWatcher.isOutside(onIcon, of: [panel, icon]), "point on our menu bar icon is inside")
+        check(
+            !OutsideClickWatcher.isOutside(onIcon, of: [panel, icon]), "point on our menu bar icon is inside")
     }
     do {
         let (source, watcher, closes) = make()

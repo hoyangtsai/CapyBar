@@ -6,7 +6,7 @@
 
 <p align="center">
   Lightweight menu bar manager for <b>macOS 27</b>.<br>
-  Free and open source. No ads, no tracking.
+  Free and open source.
 </p>
 
 <p align="center">
@@ -54,6 +54,14 @@ Set a shortcut in Options (behind the gear) and CapyBar opens ready to search. T
   <img src="docs/keyboard.gif" width="480" alt="The shortcut opens the panel with the search field ready. The arrow keys move between hidden icons. Typing “slack” narrows the panel down to Slack.">
 </p>
 
+### Change settings without the mouse
+
+<kbd>Tab</kbd> moves on to the gear and the settings. <kbd>Space</kbd> switches a row, <kbd>⌥</kbd><kbd>↑</kbd> <kbd>⌥</kbd><kbd>↓</kbd> move an app.
+
+<p align="center">
+  <img src="docs/keyboard-settings.gif" width="360" alt="Tab moves from the icons to the gear and opens settings. The arrow keys pick a row on the Options tab and Space turns VPN status off. On the Apps tab Space hides and shows apps. Typing “cl” finds Claude.">
+</p>
+
 ### See your VPN at a glance
 
 When a VPN is on, the capybara wears a small shield. The VPN sits under the hidden icons in the panel, even if its own icon is hidden.
@@ -68,7 +76,16 @@ When a VPN is on, the capybara wears a small shield. The VPN sits under the hidd
 2. Allow Accessibility when asked.
 3. Pick the apps to hide.
 
-If CapyBar helps, a ⭐ on GitHub helps others find it.
+Or install it with [Homebrew](https://brew.sh):
+
+```bash
+brew tap stepn1k/capybar https://github.com/stepn1k/CapyBar
+brew install --cask stepn1k/capybar/capybar
+```
+
+`brew upgrade --cask capybar` updates it.
+
+Like CapyBar? A ⭐ on GitHub helps others find it.
 
 ## FAQ
 
@@ -81,13 +98,7 @@ Hide the icons you don't need every day, and the rest fit next to the notch agai
 <details>
 <summary><b>Is CapyBar an alternative to Bartender, Ice or Hidden Bar?</b></summary>
 
-Yes, for the main job: choosing which icons are shown. CapyBar is free, native and lightweight. It uses macOS 27's own menu bar allowlist and hides whole apps rather than single icons.
-</details>
-
-<details>
-<summary><b>Which permissions does CapyBar need?</b></summary>
-
-Only Accessibility. No Screen Recording, no Input Monitoring.
+Yes, for the main job: choosing which icons are shown. CapyBar is free, native and lightweight. It hides whole apps rather than single icons.
 </details>
 
 <details>
@@ -111,11 +122,11 @@ It can, because CapyBar uses a private part of macOS. If that changes, CapyBar s
 <details>
 <summary><b>How do I uninstall it?</b></summary>
 
-Right-click the capybara and choose Uninstall CapyBar. It removes its settings and permission, then moves itself to the Trash. If you deleted it by hand, also run `defaults delete app.capybar.CapyBar`.
+Right-click the capybara and choose Uninstall CapyBar. It removes its settings and permission, then moves itself to the Trash. If you deleted it by hand, also run `defaults delete app.capybar.CapyBar`. Installed with Homebrew? Run `brew uninstall --cask --zap capybar`.
 </details>
 
 ## More
 
-[How it works](docs/HOW_IT_WORKS.md) · [Build it yourself](CONTRIBUTING.md#build) · [Reliability](docs/RELIABILITY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Questions](https://github.com/stepn1k/CapyBar/discussions) · [Report a bug](https://github.com/stepn1k/CapyBar/issues/new/choose)
+[How it works](docs/HOW_IT_WORKS.md) · [Reliability](docs/RELIABILITY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Questions](https://github.com/stepn1k/CapyBar/discussions) · [Report a bug](https://github.com/stepn1k/CapyBar/issues/new/choose)
 
 CapyBar is [MIT](LICENSE) licensed.

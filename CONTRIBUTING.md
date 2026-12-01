@@ -14,11 +14,11 @@ This builds CapyBar.app and installs it into /Applications. Builds are ad-hoc si
 
 ## Changing the code
 
-[AGENTS.md](AGENTS.md) has what you need to change the code: commands, which file to change, the rules every change keeps and the done checklist. It's written for people and AI agents alike. [How it works](docs/HOW_IT_WORKS.md) explains the approach.
+Before changing code, read [AGENTS.md](AGENTS.md): commands, where things live, the rules and the done checklist. [How it works](docs/HOW_IT_WORKS.md) explains the approach.
 
 ## Releases
 
-Pull requests and pushes to `main` are linted, tested and built (`ci.yml`). A push to `main` that changes the app itself is released as the next patch version (`release.yml`, `scripts/next-version.sh`). For a minor or major release, raise the version in `Resources/Info.plist`; local builds keep that version.
+Pull requests and pushes to `main` are linted, tested and built (`ci.yml`). A push to `main` that changes the app itself is released as the next patch version (`release.yml`, `scripts/next-version.sh`). For a minor or major release, raise `CFBundleShortVersionString` in `Resources/Info.plist`; local builds use that version as is.
 
 The release's "What's new" list is the subjects of the commits that changed the app since the last release, so write them for people who use CapyBar: say what changed for them ("Open CapyBar with a keyboard shortcut", "Keep icons hidden after sleep"), not how ("Add HotkeyCenter"). One change per commit, so each gets its own line.
 

@@ -2,7 +2,7 @@ import Foundation
 import MenuBarPrivate
 import os
 
-private let logger = Logger(subsystem: "app.capybar.CapyBar", category: "restriction")
+private let logger = Log.logger("restriction")
 
 /// What `Restriction` needs from the system. The real one talks to MenuBarClientCore;
 /// tests substitute a fake that records activations and answers on demand.
@@ -60,6 +60,7 @@ public final class Restriction {
 
     private let backend: any AssertionBackend
     private let replyTimeout: Duration
+    private let scheduler: any OneShotScheduler
     private var assertion: AnyObject?
     private var applied: Set<String>?
     /// Generation of the newest activation that was actually created.
@@ -79,9 +80,12 @@ public final class Restriction {
         self.init(backend: MenuBarAgentBackend(), replyTimeout: Self.defaultReplyTimeout)
     }
 
-    package init(backend: any AssertionBackend, replyTimeout: Duration) {
+    package init(
+        backend: any AssertionBackend, replyTimeout: Duration, scheduler: any OneShotScheduler = TaskScheduler()
+    ) {
         self.backend = backend
         self.replyTimeout = replyTimeout
+        self.scheduler = scheduler
     }
 
     public var isAvailable: Bool { backend.isAvailable }
@@ -181,11 +185,12 @@ public final class Restriction {
         assertion = created
         applied = bundleIDs
         logger.info(
-            "activation #\(myGeneration, privacy: .public) requested, \(bundleIDs.count, privacy: .public) apps")
+            "activation #\(myGeneration, privacy: .public) requested, \(bundleIDs.count, privacy: .public) apps \(LogEvent.activationRequested.tag("id=\(myGeneration)"), privacy: .public)"
+        )
 
-        let timeout = replyTimeout
-        Task { [weak self] in
-            try? await Task.sleep(for: timeout)
+        // Not cancelled on a reply: by then the activation has left `pending`, so the
+        // timeout finds nothing to do.
+        _ = scheduler.schedule(after: replyTimeout) { [weak self] in
             self?.activationFinished(myGeneration, error: "MenuBarAgent did not answer", timedOut: true)
         }
     }
@@ -201,7 +206,7 @@ public final class Restriction {
             waiting.forEach { $0(nil) }
         }
         guard assertion != nil || !pending.isEmpty else { return }
-        logger.info("restriction cleared")
+        logger.info("restriction cleared \(LogEvent.restrictionCleared.tag(), privacy: .public)")
         releaseAll()
     }
 
@@ -226,7 +231,10 @@ public final class Restriction {
             }
             return
         }
-        logger.info("activation #\(finished, privacy: .public) finished, error: \(error ?? "none", privacy: .public)")
+        let event: LogEvent = error == nil ? .activationConfirmed : .activationFailed
+        logger.info(
+            "activation #\(finished, privacy: .public) finished, error: \(error ?? "none", privacy: .public) \(event.tag("id=\(finished)"), privacy: .public)"
+        )
         let isCurrent = assertion === entry.created
 
         guard let error else {

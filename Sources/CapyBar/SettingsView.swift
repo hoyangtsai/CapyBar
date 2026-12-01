@@ -4,86 +4,89 @@ import SwiftUI
 
 struct SettingsSection: View {
     @Bindable var controller: CubbyController
-    /// Resets to Apps each time settings open: that is what people come here for.
-    @State private var tab = Tab.apps
 
-    private enum Tab: Hashable { case apps, options }
-
-    private static let rowHeight: CGFloat = 28
     private static let maxListHeight: CGFloat = 240
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             FullWidthTabs(titles: ["Apps", "Options"], selection: tabIndex)
+                .overlay {
+                    if controller.panelFocus == .settingsTabs {
+                        RoundedRectangle(cornerRadius: 7)
+                            .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 2)
+                            .padding(-3)
+                            .allowsHitTesting(false)
+                    }
+                }
             // Each tab is as tall as its own content, so a short app list leaves no gap
             // above the version line. The panel grows downwards, so the tabs and the
             // gear stay under the pointer when it changes height.
-            switch tab {
-            case .apps: Card { appList }
+            switch controller.settingsTab {
+            case .apps: apps
             case .options: options
             }
             HStack {
-                VersionLabel(showsUpdate: false)
+                HStack(spacing: 4) {
+                    VersionLabel(showsUpdate: false)
+                    Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    RepositoryLink()
+                }
                 Spacer()
                 TipsButton(hotkey: controller.hotkey)
             }
+            .padding(.horizontal, SettingsMetrics.inset)
         }
         .controlSize(.small)
-        .onChange(of: tab) { controller.isRecordingHotkey = false }
     }
 
     private var tabIndex: Binding<Int> {
         Binding(
-            get: { tab == .apps ? 0 : 1 },
-            set: { tab = $0 == 0 ? .apps : .options }
+            get: { controller.settingsTab.rawValue },
+            set: { controller.settingsTab = CubbyController.SettingsTab(rawValue: $0) ?? .apps }
         )
     }
 
     /// Grouped like System Settings: what gets hidden, what the panel does, and the
     /// set-once switches last.
     private var options: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             OptionGroup("Hiding") {
-                SwitchRow(isOn: $controller.hideNewApps) {
-                    Text("Hide new apps")
-                }
-                .help("Hide a newly installed app’s icon the first time it appears")
-                CardDivider()
-                SwitchRow(isOn: $controller.showsNotRunningApps) {
-                    Text("Keep apps that aren’t running")
-                }
-                .help("Keep hidden apps that aren’t running in this panel, greyed out; click one to open it")
+                SwitchRow("Hide new apps", isOn: $controller.hideNewApps)
+                    .keyboardFocus(controller.isFocused(.hideNewApps))
+                    .help("Hide a newly installed app’s icon the first time it appears")
+                CardDivider(isHidden: controller.isFocused(.hideNewApps) || controller.isFocused(.showsNotRunningApps))
+                SwitchRow("Keep apps that aren’t running", isOn: $controller.showsNotRunningApps)
+                    .keyboardFocus(controller.isFocused(.showsNotRunningApps))
+                    .help("Keep hidden apps that aren’t running in this panel, greyed out; click one to open it")
             }
             OptionGroup("Panel") {
                 ShortcutRow(controller: controller)
-                CardDivider()
-                SwitchRow(isOn: $controller.showsVPNStatus) {
-                    Text("VPN status")
-                }
-                .help(
-                    """
-                    Add a shield to the capybara while a VPN is connected, and a row under the \
-                    icons that opens the VPN app’s menu. CapyBar reads this from macOS; nothing is sent.
-                    """)
+                    .keyboardFocus(controller.isFocused(.shortcut))
+                CardDivider(isHidden: controller.isFocused(.shortcut) || controller.isFocused(.vpnStatus))
+                SwitchRow("VPN status", isOn: $controller.showsVPNStatus)
+                    .keyboardFocus(controller.isFocused(.vpnStatus))
+                    .help(
+                        """
+                        Add a shield to the capybara while a VPN is connected, and a row under the \
+                        icons that opens the VPN app’s menu. CapyBar reads this from macOS; nothing is sent.
+                        """)
             }
             OptionGroup("General") {
-                SwitchRow(isOn: openAtLogin) {
-                    Text("Open at login")
-                }
-                .disabled(!controller.canHide)
-                .help(
-                    controller.canHide
-                        ? "Start CapyBar when you log in, so hidden icons stay hidden after a restart"
-                        : "Available once CapyBar is in the Applications folder")
-                CardDivider()
-                SwitchRow(isOn: checksForUpdates) {
-                    Text("Check for updates")
-                }
-                .help(
-                    """
-                    Once a day, download a small file from GitHub with the newest version number. \
-                    Nothing about you or your apps is sent.
-                    """)
+                SwitchRow("Open at login", isOn: openAtLogin)
+                    .keyboardFocus(controller.isFocused(.openAtLogin))
+                    .disabled(!controller.canHide)
+                    .help(
+                        controller.canHide
+                            ? "Start CapyBar when you log in, so hidden icons stay hidden after a restart"
+                            : "Available once CapyBar is in the Applications folder")
+                CardDivider(isHidden: controller.isFocused(.openAtLogin) || controller.isFocused(.checksForUpdates))
+                SwitchRow("Check for updates", isOn: checksForUpdates)
+                    .keyboardFocus(controller.isFocused(.checksForUpdates))
+                    .help(
+                        """
+                        Once a day, download a small file from GitHub with the newest version number. \
+                        Nothing about you or your apps is sent.
+                        """)
                 if controller.loginItemNeedsApproval {
                     HStack(spacing: 4) {
                         Text("Allow CapyBar in Login Items to finish.")
@@ -93,6 +96,7 @@ struct SettingsSection: View {
                     }
                     .font(.caption)
                     .padding(.vertical, 4)
+                    .keyboardFocus(controller.isFocused(.loginApproval))
                 }
             }
         }
@@ -112,25 +116,69 @@ struct SettingsSection: View {
         )
     }
 
+    /// A switch alone does not say whether on means shown or hidden, so the column is
+    /// named, the way System Settings names its columns.
+    private var apps: some View {
+        VStack(alignment: .leading, spacing: SettingsMetrics.headerSpacing) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader("Menu bar icons")
+                Spacer()
+                if !controller.appEntries.isEmpty {
+                    // Centred over the switches below.
+                    Text("Hide")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: SettingsMetrics.switchWidth)
+                        .padding(.trailing, SettingsMetrics.inset)
+                        .accessibilityHidden(true)
+                }
+            }
+            Card { appList }
+        }
+    }
+
     @ViewBuilder private var appList: some View {
         if controller.appEntries.isEmpty {
             Text(controller.isScanning ? "Looking for icons…" : "No other icons in the menu bar.")
                 .foregroundStyle(.secondary)
-                .padding(.vertical, 4)
+                .frame(minHeight: SettingsMetrics.rowHeight)
         } else {
             // A List, not a ScrollView: only List gives native drag-to-reorder on macOS.
             // It does not size to its content, so its height is set from the row count.
-            List {
-                ForEach(controller.appEntries) { entry in
-                    AppRow(entry: entry, isHidden: hiddenBinding(for: entry.bundleID))
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Array(controller.appEntries.enumerated()), id: \.element.id) { position, entry in
+                        AppRow(
+                            entry: entry, isHidden: hiddenBinding(for: entry.bundleID),
+                            // Like a selected row in a system list, the plate has no
+                            // hairline through it above or below.
+                            showsSeparator: position > 0 && !isFocusedApp(position)
+                                && !isFocusedApp(position - 1),
+                            isFocused: isFocusedApp(position))
+                    }
+                    .onMove(perform: controller.moveApps)
                 }
-                .onMove(perform: controller.moveApps)
+                // The keyboard's row stays in sight in a long list.
+                .onChange(of: controller.focusedSettingsRowID) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, Self.rowHeight)
-            .frame(height: min(CGFloat(controller.appEntries.count) * Self.rowHeight, Self.maxListHeight))
+            .environment(\.defaultMinListRowHeight, SettingsMetrics.rowHeight)
+            // A macOS List insets every cell by its table's intercell spacing (8 pt
+            // leading, 9 pt trailing) whatever the row insets say. Undone here, so the
+            // switches line up with "Hide" and with the cards on the Options tab.
+            .padding(.leading, -8)
+            .padding(.trailing, -9)
+            .frame(
+                height: min(CGFloat(controller.appEntries.count) * SettingsMetrics.rowHeight, Self.maxListHeight)
+            )
         }
+    }
+
+    private func isFocusedApp(_ position: Int) -> Bool {
+        controller.appEntries.indices.contains(position) && controller.isFocused(controller.appEntries[position])
     }
 
     private func hiddenBinding(for bundleID: String) -> Binding<Bool> {
@@ -144,26 +192,22 @@ struct SettingsSection: View {
 private struct AppRow: View {
     let entry: CubbyController.AppEntry
     @Binding var isHidden: Bool
+    let showsSeparator: Bool
+    let isFocused: Bool
+
+    private static let handleWidth: CGFloat = 12
+    private static let iconSize: CGFloat = 20
+    private static let spacing: CGFloat = 8
 
     var body: some View {
-        SwitchRow(isOn: $isHidden) {
+        // The column title "Hide" is only drawn, so the switch names the action itself.
+        SwitchRow("Hide \(entry.name)", hint: entry.isRunning ? nil : "Not running", isOn: $isHidden) {
             Image(systemName: "line.3.horizontal")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                .frame(width: Self.handleWidth)
                 .help("Drag to reorder")
-            Group {
-                if let icon = entry.icon {
-                    Image(nsImage: icon)
-                        .resizable()
-                } else {
-                    Image(systemName: "app.dashed")
-                        .resizable()
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 20, height: 20)
-            .grayscale(entry.isRunning ? 0 : 1)
-            .opacity(entry.isRunning ? 1 : 0.5)
+            ItemIcon(icon: entry.icon, isRunning: entry.isRunning, size: Self.iconSize)
             Text(entry.name)
                 .lineLimit(1)
                 .foregroundStyle(entry.isRunning ? .primary : .secondary)
@@ -175,7 +219,15 @@ private struct AppRow: View {
                     .fixedSize()
             }
         }
+        .keyboardFocus(isFocused)
         .help(help)
+        // Drawn here rather than by the List, so it starts at the name like in Apple's
+        // lists with icons, and moves with its row while dragging.
+        .overlay(alignment: .top) {
+            if showsSeparator {
+                Divider().padding(.leading, Self.handleWidth + Self.iconSize + 2 * Self.spacing)
+            }
+        }
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
     }
@@ -185,6 +237,23 @@ private struct AppRow: View {
             return "Not running. Its icon stays hidden next time it starts; turn off to forget it."
         }
         return isHidden ? "Hidden in CapyBar" : "Shown in the menu bar"
+    }
+}
+
+/// "GitHub" next to the version: as quiet as the version itself, underlined on hover.
+/// Opens in the browser, so CapyBar itself makes no request.
+private struct RepositoryLink: View {
+    @State private var isHovered = false
+
+    var body: some View {
+        Button("GitHub") { NSWorkspace.shared.open(UpdateCheck.repositoryURL) }
+            .buttonStyle(.plain)
+            .font(.caption2)
+            .foregroundStyle(isHovered ? .secondary : .tertiary)
+            .underline(isHovered)
+            .onHover { isHovered = $0 }
+            .help("Open CapyBar on GitHub")
+            .accessibilityAddTraits(.isLink)
     }
 }
 
@@ -212,8 +281,12 @@ private struct TipsButton: View {
                     tip("Type or ⌘F", "Search")
                     tip("← → ↑ ↓", "Choose an icon")
                     tip("Return", "Open its menu")
+                    tip("Tab", "Move to the gear, VPN, update and settings")
+                    tip("Space", "Turn on or off in settings")
+                    tip("⌥↑ ⌥↓", "Reorder apps")
                     tip("Esc", "Clear search, then close CapyBar")
-                    tip("Right-click", "More, like Show All Icons")
+                    tip("Right-click an icon", "Its right-click menu")
+                    tip("Right-click CapyBar", "More, like Show All Icons")
                 }
                 if hotkey == nil {
                     Text("Set a keyboard shortcut in Options to open CapyBar from any app.")
@@ -251,6 +324,7 @@ private struct ShortcutRow: View {
                 Spacer(minLength: 8)
                 keyBox
             }
+            .frame(minHeight: SettingsMetrics.rowHeight)
             if let problem = controller.hotkeyProblem {
                 Text(problem)
                     .font(.caption)
@@ -376,8 +450,7 @@ private struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             content
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, SettingsMetrics.inset)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
 }
@@ -393,39 +466,103 @@ private struct OptionGroup<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: SettingsMetrics.headerSpacing) {
+            SectionHeader(title)
             Card { content }
         }
     }
 }
 
-/// Hairline between rows of one card.
-private struct CardDivider: View {
+/// Spacing on a 4 pt grid, after the panels Apple opens from the menu bar (Wi-Fi,
+/// Bluetooth): titles, card content and the footer all start at the same inset.
+private enum SettingsMetrics {
+    /// From a card's edge to its content; titles and the footer line up with it.
+    static let inset: CGFloat = 8
+    static let rowHeight: CGFloat = 28
+    /// A mini switch's frame, measured on macOS 27.
+    static let switchWidth: CGFloat = 36
+    /// Between a section title and its card.
+    static let headerSpacing: CGFloat = 6
+    /// Between sections, and around the tabs and the footer.
+    static let sectionSpacing: CGFloat = 16
+}
+
+/// A section title above a card, small, bold and grey like in the Wi-Fi and Bluetooth
+/// menus: a panel under the menu bar, not a Settings window.
+private struct SectionHeader: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
     var body: some View {
-        Divider().padding(.vertical, 5)
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, SettingsMetrics.inset)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension View {
+    /// The settings row Tab and the arrows chose: the accent plate of a selected icon,
+    /// 2 pt inside the card on every side, its corners following the card's.
+    func keyboardFocus(_ isFocused: Bool) -> some View {
+        background {
+            if isFocused {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.accentColor.opacity(0.3))
+                    .padding(.horizontal, 2 - SettingsMetrics.inset)
+                    .padding(.vertical, 2)
+            }
+        }
+    }
+}
+
+/// Hairline between rows of one card.
+/// Hidden (but keeping its place) next to the keyboard's row, as in a system list.
+private struct CardDivider: View {
+    var isHidden = false
+
+    var body: some View {
+        Divider().opacity(isHidden ? 0 : 1)
     }
 }
 
 /// Label on the left, switch pinned to the right edge, so every switch lines up.
+/// `name` is what VoiceOver reads for the switch, `hint` after a pause; the label beside
+/// it is only drawn.
 private struct SwitchRow<Label: View>: View {
+    let name: String
+    var hint: String?
     @Binding var isOn: Bool
     @ViewBuilder var label: Label
 
+    init(_ name: String, hint: String? = nil, isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {
+        self.name = name
+        self.hint = hint
+        _isOn = isOn
+        self.label = label()
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            label
+            label.accessibilityHidden(true)
             Spacer(minLength: 8)
             // The section's controlSize does not reach a switch, and a full-size one is
             // taller than the 20 pt app icon beside it.
-            Toggle("", isOn: $isOn)
+            Toggle(name, isOn: $isOn)
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .controlSize(.mini)
+                .accessibilityHint(hint ?? "")
         }
+        .frame(minHeight: SettingsMetrics.rowHeight)
+    }
+}
+
+extension SwitchRow where Label == Text {
+    /// A row whose label is just its name.
+    init(_ name: String, isOn: Binding<Bool>) {
+        self.init(name, isOn: isOn) { Text(name) }
     }
 }

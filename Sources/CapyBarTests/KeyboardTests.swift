@@ -5,7 +5,9 @@ import Foundation
 
 @MainActor
 func keyboardTests() {
-    let titles = ["Raycast", "Dropbox", "iStat Menus", "1Password", "Slack", "Stats", "Shottr", "LuLu", "Codex"]
+    let titles = [
+        "Raycast", "Dropbox", "iStat Menus", "1Password", "Slack", "Stats", "Shottr", "LuLu", "Codex",
+    ]
     func navigator(columns: Int = 4) -> PanelNavigator { PanelNavigator(titles: titles, columns: columns) }
     func type(_ text: String, into nav: inout PanelNavigator) {
         for character in text { _ = nav.handle(.text(String(character))) }
@@ -23,7 +25,8 @@ func keyboardTests() {
         empty.beginKeyboardUse()
         check(empty.selection == nil, "an empty panel selects nothing")
         check(
-            empty.handle(.returnKey) == .handled && empty.handle(.down) == .handled, "keys on an empty panel do nothing"
+            empty.handle(.returnKey) == .handled && empty.handle(.down) == .handled,
+            "keys on an empty panel do nothing"
         )
     }
 
@@ -68,7 +71,8 @@ func keyboardTests() {
         type("st", into: &nav)
         check(nav.query == "st" && nav.isSearching, "typed text becomes the query")
         // "Stats" starts with it; the two that only contain it keep their panel order.
-        check(nav.results.map { titles[$0] } == ["Stats", "Raycast", "iStat Menus"], "only matches, best first")
+        check(
+            nav.results.map { titles[$0] } == ["Stats", "Raycast", "iStat Menus"], "only matches, best first")
         check(title(nav) == "Stats", "the best match is selected")
         check(nav.handle(.returnKey) == .open(5), "Return opens it by its index in the full list")
         _ = nav.handle(.right)
@@ -82,7 +86,9 @@ func keyboardTests() {
         check(title(nav) == "Stats", "matches are back, best one selected")
         _ = nav.handle(.deleteBackward)
         _ = nav.handle(.deleteBackward)
-        check(nav.query.isEmpty && nav.results.count == titles.count, "deleting everything shows every icon again")
+        check(
+            nav.query.isEmpty && nav.results.count == titles.count, "deleting everything shows every icon again"
+        )
         check(nav.handle(.deleteBackward) == .handled, "Delete in the emptied field is swallowed, no beep")
         var closed = navigator()
         check(closed.handle(.deleteBackward) == .ignored, "Delete with no search at all is not ours")
@@ -105,7 +111,8 @@ func keyboardTests() {
     do {
         var nav = navigator()
         nav.setQuery("drop")
-        check(nav.query == "drop" && title(nav) == "Dropbox", "a pasted query filters and selects the best match")
+        check(
+            nav.query == "drop" && title(nav) == "Dropbox", "a pasted query filters and selects the best match")
         nav.setQuery("dr\nop")
         check(nav.query == "drop", "line breaks in pasted text are dropped")
         nav.setQuery("   ")
@@ -143,7 +150,8 @@ func keyboardTests() {
         type("s", into: &searching)
         searching.update(titles: ["Slack", "Raycast"])
         check(
-            searching.query == "s" && searching.results.map { ["Slack", "Raycast"][$0] } == ["Slack", "Raycast"],
+            searching.query == "s"
+                && searching.results.map { ["Slack", "Raycast"][$0] } == ["Slack", "Raycast"],
             "the query survives a rescan")
     }
 
@@ -178,7 +186,8 @@ func keyboardTests() {
             PanelKeyRoute(keyCode: code, characters: chars, modifiers: mods)
         }
         check(route(3, "f", [.command]) == .openSearch, "⌘F opens search")
-        check(route(3, "а", [.command]) == .openSearch, "⌘F also with a Russian layout (same key, other letter)")
+        check(
+            route(3, "а", [.command]) == .openSearch, "⌘F also with a Russian layout (same key, other letter)")
         check(route(3, "F", [.command, .shift]) == .passThrough, "⇧⌘F is not ours")
         check(route(9, "v", [.command]) == .paste, "⌘V pastes into the search")
         check(route(12, "q", [.command]) == .passThrough, "⌘Q and other menu shortcuts go on")
@@ -194,15 +203,255 @@ func keyboardTests() {
         check(route(0, "ф") == .key(.text("ф")), "letters of any layout type")
         check(route(0, "å", [.option]) == .passThrough, "⌥ combinations are left alone")
         check(route(0, "a", [.control]) == .passThrough, "⌃ combinations are left alone")
-        check(route(48, "\t") == .passThrough, "Tab is not text")
+        check(route(48, "\t") == .key(.tab), "Tab moves to the next zone, never types")
+        check(route(48, "\u{19}", [.shift]) == .key(.backTab), "⇧Tab moves back")
+        check(route(48, "\t", [.option]) == .passThrough, "⌥Tab is left alone")
+        check(route(126, "", [.option]) == .key(.moveItemUp), "⌥↑ moves a settings row up")
+        check(route(125, "", [.option]) == .key(.moveItemDown), "⌥↓ moves it down")
+        check(route(123, "", [.option]) == .passThrough, "⌥← is left alone")
         check(route(117) == .passThrough, "forward delete is not ours")
         check(route(96, "\u{F708}") == .passThrough, "F5 is not text")
         check(route(200, "\u{F700}") == .passThrough, "function-key characters are never typed")
         check(route(0, "") == .passThrough, "a key with no characters (dead key) is not ours")
     }
 
+    section("Keyboard: Tab moves between zones")
+    do {
+        var nav = navigator()
+        nav.setZones([.icons, .settings, .vpn, .update])
+        check(nav.focus == nil && nav.isOnIcons, "nothing chosen yet: the keys go to the icons")
+        check(nav.handle(.tab) == .handled && nav.focus == .icons, "Tab from nothing: the icons")
+        check(title(nav) == "Raycast", "arriving at the icons selects the first")
+        _ = nav.handle(.right)
+        _ = nav.handle(.tab)
+        check(nav.focus == .settings && nav.handle(.returnKey) == .activate(.settings), "Tab: the gear")
+        _ = nav.handle(.tab)
+        check(nav.focus == .vpn && !nav.isOnIcons, "Tab: the VPN row")
+        check(nav.handle(.returnKey) == .activate(.vpn), "Return presses the VPN row")
+        check(nav.handle(.text(" ")) == .activate(.vpn), "so does Space")
+        check(nav.handle(.down) == .handled && nav.focus == .vpn, "arrows leave the focus where it is")
+        _ = nav.handle(.tab)
+        check(nav.focus == .update, "Tab: the update row")
+        _ = nav.handle(.tab)
+        check(nav.focus == .icons && title(nav) == "Dropbox", "Tab wraps to the icons, keeping the selection")
+        _ = nav.handle(.backTab)
+        check(nav.focus == .update, "⇧Tab wraps back to the last row")
+        check(nav.handle(.escape) == .close, "Escape still closes")
+
+        var fresh = navigator()
+        fresh.setZones([.icons, .settings, .vpn])
+        _ = fresh.handle(.backTab)
+        check(fresh.focus == .vpn, "⇧Tab from nothing: the last zone")
+
+        var fromShortcut = navigator()
+        fromShortcut.setZones([.icons, .settings, .vpn])
+        fromShortcut.openSearch()
+        check(title(fromShortcut) == "Raycast", "set up: the shortcut selected the first icon")
+        _ = fromShortcut.handle(.tab)
+        check(fromShortcut.focus == .settings, "an icon already selected: the first Tab goes on to the gear")
+        var arrowed = navigator()
+        arrowed.setZones([.icons, .settings, .vpn])
+        _ = arrowed.handle(.right)
+        _ = arrowed.handle(.backTab)
+        check(arrowed.focus == .vpn, "⇧Tab from a selected icon: the last zone")
+    }
+
+    section("Keyboard: typing from a row goes back to the icons")
+    do {
+        var nav = navigator()
+        nav.setZones([.icons, .settings, .vpn])
+        _ = nav.handle(.tab)
+        _ = nav.handle(.tab)
+        type("sl", into: &nav)
+        check(nav.focus == .icons && nav.query == "sl" && title(nav) == "Slack", "typing searches the icons")
+        check(nav.handle(.returnKey) == .open(4), "and Return opens the match")
+        _ = nav.handle(.tab)
+        nav.openSearch()
+        check(nav.focus == .icons, "⌘F goes back to the icons too")
+        _ = nav.handle(.tab)
+        nav.reset()
+        check(nav.focus == nil, "a closed panel forgets the focus")
+    }
+
+    section("Keyboard: zones come and go")
+    do {
+        var nav = navigator()
+        nav.setZones([.icons, .settings, .vpn, .update])
+        _ = nav.handle(.backTab)
+        check(nav.focus == .update, "set up: the update row")
+        nav.setZones([.icons, .settings, .vpn])
+        check(nav.focus == nil && nav.isOnIcons, "the row left: the focus goes back to the icons")
+
+        var bare = PanelNavigator(titles: [], columns: 4)
+        bare.setZones([.settings, .vpn])
+        _ = bare.handle(.tab)
+        _ = bare.handle(.tab)
+        check(bare.focus == .vpn && bare.handle(.returnKey) == .activate(.vpn), "no icons: Tab still reaches the rows")
+        var empty = PanelNavigator(titles: [], columns: 4)
+        empty.setZones([])
+        check(empty.handle(.tab) == .handled && empty.focus == nil, "no zones: Tab does nothing")
+    }
+
+    section("Keyboard: Tab goes on into open settings")
+    do {
+        var nav = navigator()
+        nav.setZones([.icons, .settings, .settingsTabs, .settingsRows], rows: ["a", "b", "c"])
+        _ = nav.handle(.backTab)
+        check(nav.focus == .settingsRows && nav.row == 0, "arriving at the rows chooses the first")
+        check(nav.handle(.up) == .handled && nav.row == 0, "↑ stops at the first row")
+        _ = nav.handle(.down)
+        _ = nav.handle(.down)
+        _ = nav.handle(.down)
+        check(nav.row == 2 && nav.rowID == "c", "↓ stops at the last row")
+        check(nav.handle(.text(" ")) == .activate(.settingsRows), "Space presses the row")
+        check(nav.handle(.moveItemUp) == .moveRow(2, by: -1), "⌥↑ asks to move the row up")
+        check(nav.handle(.moveItemDown) == .moveRow(2, by: 1), "⌥↓ asks to move it down")
+        _ = nav.handle(.backTab)
+        check(nav.focus == .settingsTabs, "⇧Tab: the tabs")
+        check(nav.handle(.right) == .switchTab(by: 1), "→ switches to the next tab")
+        check(nav.handle(.left) == .switchTab(by: -1), "← to the previous one")
+        check(nav.handle(.returnKey) == .activate(.settingsTabs), "Return presses the tabs")
+        check(nav.handle(.moveItemUp) == .handled, "⌥↑ outside the rows does nothing")
+        _ = nav.handle(.tab)
+        check(nav.row == 2, "back on the rows: the same row")
+
+        nav.clearRow()
+        check(nav.row == nil, "another tab: no row chosen")
+        _ = nav.handle(.down)
+        check(nav.row == 0, "then the first arrow chooses the first row")
+        nav.setZones([.icons, .settings])
+        check(nav.focus == nil, "settings closed: the focus goes back to the icons")
+        nav.reset()
+        check(nav.row == nil, "a closed panel forgets the row")
+        var icons = navigator()
+        check(icons.handle(.moveItemUp) == .ignored, "⌥↑ on the icons is not ours")
+    }
+
+    section("Keyboard: the gear comes right after the icons")
+    do {
+        var shown = PanelNavigator.Shown()
+        shown.icons = true
+        shown.vpn = true
+        shown.update = true
+        shown.moveToApplications = true
+        check(
+            PanelNavigator.zones(for: shown) == [.icons, .settings, .vpn, .update, .moveToApplications],
+            "icons, gear, then the rows under them")
+        shown.settings = true
+        shown.settingsRows = true
+        check(
+            PanelNavigator.zones(for: shown).suffix(2) == [.settingsTabs, .settingsRows],
+            "open settings come last, as drawn")
+        shown.settingsRows = false
+        check(PanelNavigator.zones(for: shown).last == .settingsTabs, "no rows: only the tabs")
+        check(PanelNavigator.zones(for: PanelNavigator.Shown()) == [.settings], "the gear is always there")
+
+        var paused = PanelNavigator.Shown()
+        paused.resume = true
+        check(PanelNavigator.zones(for: paused) == [.resume, .settings], "paused: Hide Again first, then the gear")
+        var nothingHidden = PanelNavigator.Shown()
+        nothingHidden.chooseApps = true
+        check(
+            PanelNavigator.zones(for: nothingHidden) == [.chooseApps, .settings],
+            "nothing hidden: Choose Apps… first, then the gear")
+    }
+
+    section("Keyboard: buttons in place of the icons")
+    do {
+        var nav = PanelNavigator(titles: [], columns: 4)
+        nav.setZones([.resume, .settings])
+        _ = nav.handle(.tab)
+        check(nav.focus == .resume && nav.handle(.returnKey) == .activate(.resume), "Tab reaches Hide Again")
+        _ = nav.handle(.tab)
+        _ = nav.handle(.tab)
+        check(nav.focus == .resume, "and comes back to it")
+        nav.setZones([.chooseApps, .settings, .moveToApplications])
+        check(nav.focus == nil, "Hide Again went: the focus goes too")
+        _ = nav.handle(.tab)
+        check(nav.handle(.text(" ")) == .activate(.chooseApps), "Space presses Choose Apps…")
+        _ = nav.handle(.backTab)
+        check(
+            nav.focus == .moveToApplications && nav.handle(.returnKey) == .activate(.moveToApplications),
+            "⇧Tab reaches Move to Applications")
+    }
+
+    section("Keyboard: a held key presses once")
+    do {
+        var nav = navigator()
+        nav.setZones([.icons, .settings, .settingsTabs, .settingsRows], rows: ["a", "b"])
+        _ = nav.handle(.backTab)
+        check(nav.handle(.text(" ")) == .activate(.settingsRows), "Space presses the row")
+        check(nav.handle(.text(" "), isRepeat: true) == .handled, "held Space does not press again")
+        check(nav.handle(.returnKey, isRepeat: true) == .handled, "nor held Return")
+        _ = nav.handle(.down, isRepeat: true)
+        check(nav.row == 1, "held arrows still move")
+        check(nav.handle(.moveItemUp, isRepeat: true) == .moveRow(1, by: -1), "held ⌥↑ still moves the row")
+        _ = nav.handle(.tab)
+        check(nav.handle(.returnKey, isRepeat: true) == .handled, "held Return does not open an icon")
+        check(nav.handle(.returnKey) == .open(0), "a fresh Return does")
+        type("sl", into: &nav)
+        _ = nav.handle(.text("a"), isRepeat: true)
+        check(nav.query == "sla", "held letters still type")
+    }
+
+    section("Keyboard: the row stays on the same app")
+    do {
+        var nav = navigator()
+        let zones: [PanelNavigator.Zone] = [.icons, .settings, .settingsTabs, .settingsRows]
+        nav.setZones(zones, rows: ["slack", "zoom"])
+        _ = nav.handle(.backTab)
+        _ = nav.handle(.down)
+        check(nav.rowID == "zoom", "set up: Zoom chosen")
+        nav.setZones(zones, rows: ["dropbox", "slack", "zoom"])
+        check(nav.rowID == "zoom" && nav.row == 2, "an app added above: still Zoom")
+        check(nav.handle(.moveItemUp) == .moveRow(2, by: -1), "⌥↑ moves Zoom, from where it is now")
+        nav.setZones(zones, rows: ["dropbox", "zoom", "slack"])
+        check(nav.rowID == "zoom" && nav.row == 1, "after the move the choice is still Zoom")
+        nav.setZones(zones, rows: ["dropbox", "slack"])
+        check(nav.rowID == nil, "Zoom left: no row chosen, rather than another app")
+        check(nav.handle(.text(" ")) == .activate(.settingsRows), "Space then presses nothing (no row ID)")
+        _ = nav.handle(.down)
+        check(nav.rowID == "slack", "the next arrow picks up where Zoom was")
+    }
+
+    section("Keyboard: Return never presses what was not chosen")
+    do {
+        var nav = navigator()
+        nav.setZones([.icons, .settings, .vpn])
+        _ = nav.handle(.backTab)
+        check(nav.focus == .vpn, "set up: the VPN row")
+        nav.setZones([.icons, .settings])
+        check(nav.focus == nil, "the VPN row went")
+        check(nav.handle(.returnKey) == .handled, "Return does not open an icon instead")
+        check(nav.handle(.returnKey) == .open(0), "the next Return does")
+
+        nav.setZones([.icons, .settings, .update])
+        _ = nav.handle(.backTab)
+        nav.setZones([.icons, .settings])
+        check(nav.handle(.text(" ")) == .handled && nav.query.isEmpty, "Space is swallowed too, not typed")
+        nav.setZones([.icons, .settings, .update])
+        _ = nav.handle(.backTab)
+        nav.setZones([.icons, .settings])
+        type("sl", into: &nav)
+        check(nav.query == "sl", "typing goes on as usual")
+
+        var icons = navigator()
+        icons.setZones([.icons, .settings])
+        _ = icons.handle(.tab)
+        icons.setZones([.settings])
+        icons.setZones([.icons, .settings])
+        check(icons.handle(.returnKey) == .open(0), "only a lost row or button swallows Return, not lost icons")
+    }
+
     section("Keyboard: grid columns")
-    check(GridLayout.columns(width: 276, cell: 32, spacing: 4) == 7, "the 300 pt panel fits 7 icons a row")
+    check(
+        PanelMetrics.gridWidth == 248 && PanelMetrics.cell == 32, "the panel's icon row: 248 pt of 32 pt cells")
+    check(PanelMetrics.columns == 7, "the 300 pt panel fits 7 icons a row beside the gear")
+    // 7 cells and 6 gaps take exactly 248 pt: any extra width, padding or gap means 6
+    // columns, and the arrow keys follow because they read the same numbers.
+    check(
+        GridLayout.columns(width: Double(PanelMetrics.gridWidth) - 0.5, cell: 32, spacing: 4) == 6,
+        "half a point less wraps to 6, so the grid and the arrow keys must share these sizes")
     check(GridLayout.columns(width: 31, cell: 32, spacing: 4) == 1, "narrower than one icon: still one column")
     check(GridLayout.columns(width: 100, cell: 0, spacing: 4) == 1, "a zero-size cell does not divide by zero")
     check(GridLayout.columns(width: 68, cell: 32, spacing: 4) == 2, "exactly two cells and one gap")

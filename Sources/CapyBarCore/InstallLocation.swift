@@ -3,9 +3,9 @@ import Foundation
 /// Where CapyBar runs from, and whether that copy can hide icons.
 ///
 /// MenuBarAgent recognizes an allowlisted app by bundle ID only for the copy
-/// LaunchServices resolves for that ID, and only inside /Applications: Hidden Bar's
-/// measurements on 27.2 found ~/Applications ignored too (dwarvesf/hidden#535). Any
-/// other copy would lose its own icon along with the ones it hides.
+/// LaunchServices resolves for that ID, and only inside /Applications (on 27.2
+/// ~/Applications is ignored too). Any other copy would lose its own icon along with
+/// the ones it hides.
 public enum InstallLocation {
 
     public static let applicationsFolder = "/Applications"

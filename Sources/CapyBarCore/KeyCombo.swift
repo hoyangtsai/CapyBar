@@ -79,11 +79,8 @@ public struct KeyCombo: Equatable, Sendable {
             36: 0x0D, 48: 0x09, 49: 0x20, 51: 0x08, 117: 0xF728, 115: 0xF729, 119: 0xF72B, 116: 0xF72C,
             121: 0xF72D, 126: 0xF700, 125: 0xF701, 123: 0xF702, 124: 0xF703,
         ]
-        // F1–F20 in order: NSF1FunctionKey is 0xF704.
-        let fKeys: [UInt16] = [
-            122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
-        ]
-        for (offset, code) in fKeys.enumerated() { map[code] = 0xF704 + UInt32(offset) }
+        // NSF1FunctionKey is 0xF704.
+        for (offset, code) in functionKeyCodes.enumerated() { map[code] = 0xF704 + UInt32(offset) }
         return map
     }()
 
@@ -107,19 +104,28 @@ public struct KeyCombo: Equatable, Sendable {
         public static let escape: UInt16 = 53
         public static let delete: UInt16 = 51
         public static let forwardDelete: UInt16 = 117
+        public static let returnKey: UInt16 = 36
+        public static let keypadEnter: UInt16 = 76
+        public static let tab: UInt16 = 48
+        public static let leftArrow: UInt16 = 123
+        public static let rightArrow: UInt16 = 124
+        public static let downArrow: UInt16 = 125
+        public static let upArrow: UInt16 = 126
     }
 
-    static let functionKeys: Set<UInt16> = [
-        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,  // F1–F12
-        105, 107, 113, 106, 64, 79, 80, 90,  // F13–F20
+    /// F1–F20, in order.
+    static let functionKeyCodes: [UInt16] = [
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
     ]
+    static let functionKeys = Set(functionKeyCodes)
 
     /// Keys whose printed character is empty or misleading.
-    static let specialKeys: [UInt16: String] = [
-        36: "↩", 48: "⇥", 49: "Space", 51: "⌫", 117: "⌦", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
-        123: "←", 124: "→", 125: "↓", 126: "↑",
-        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
-        101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13", 107: "F14", 113: "F15",
-        106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20",
-    ]
+    static let specialKeys: [UInt16: String] = {
+        var map: [UInt16: String] = [
+            36: "↩", 48: "⇥", 49: "Space", 51: "⌫", 117: "⌦", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
+            123: "←", 124: "→", 125: "↓", 126: "↑",
+        ]
+        for (offset, code) in functionKeyCodes.enumerated() { map[code] = "F\(offset + 1)" }
+        return map
+    }()
 }

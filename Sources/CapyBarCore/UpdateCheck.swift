@@ -61,6 +61,7 @@ public enum UpdateCheckError: LocalizedError, Equatable {
 public enum UpdateCheck {
     public static let feedURL = URL(string: "https://github.com/stepn1k/CapyBar/releases/latest/download/version.json")!
     public static let downloadPageURL = URL(string: "https://github.com/stepn1k/CapyBar/releases/latest")!
+    public static let repositoryURL = URL(string: "https://github.com/stepn1k/CapyBar")!
 
     static let maxResponseSize = 4_096
     static let timeout: TimeInterval = 15

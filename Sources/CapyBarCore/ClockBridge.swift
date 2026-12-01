@@ -195,8 +195,8 @@ package protocol ClockEnvironment: AnyObject, Sendable {
     func now() -> TimeInterval
     /// The clock's frame on every display (global, top-left origin).
     func clockFrames() -> [CGRect]
-    /// Blocks until MenuBarAgent answers Accessibility, which it does only once a lift has
-    /// taken effect. False when it doesn't answer.
+    /// Asks MenuBarAgent once over Accessibility; it answers only once a lift has taken
+    /// effect. False when it doesn't answer in time.
     func waitForMenuBarAgent() -> Bool
     /// Notification Center's display-tall windows on screen: its panel, or a banner.
     func centerWindows() -> Set<CGWindowID>

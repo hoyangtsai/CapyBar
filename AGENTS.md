@@ -60,8 +60,8 @@ scripts/bundle.sh                                                            # b
    - how hiding works: `docs/HOW_IT_WORKS.md`
    - re-hiding after events: `docs/RELIABILITY.md`, plus `scripts/check-reliability.sh agent` on a real Mac
    - permissions, network or stored data: `SECURITY.md`
-3. Commit subjects become the release notes. Write them for users ("Search hidden icons", not "Add PanelSearch"), one change per commit.
-4. A push to `main` releases the next patch automatically. For a new feature, raise `CFBundleShortVersionString` in `Resources/Info.plist` to the next minor.
+3. Write commit subjects for users ("Search hidden icons", not "Add PanelSearch"), one change per commit: they become the release notes ([releases](CONTRIBUTING.md#releases)).
+4. For a new feature, raise `CFBundleShortVersionString` in `Resources/Info.plist` to the next minor; otherwise the push to `main` releases the next patch.
 
 ## Gotchas
 

@@ -6,8 +6,7 @@ import os
 private let logger = Log.logger("controller")
 
 /// Event-driven only: it reacts to app launches and quits and to user actions; nothing
-/// runs on a repeating timer. Accessibility scans happen when the panel or settings
-/// open, plus two one-shot checks after a never-seen app launches.
+/// runs on a repeating timer.
 @MainActor
 @Observable
 final class CubbyController {

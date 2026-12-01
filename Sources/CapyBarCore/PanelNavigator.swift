@@ -94,7 +94,7 @@ public struct PanelNavigator: Equatable, Sendable {
         if selection == nil, !results.isEmpty { selection = 0 }
     }
 
-    /// The search field was edited directly (typing in it, pasting, deleting a range).
+    /// Sets the query, keeping only printable text.
     public mutating func setQuery(_ text: String) {
         var clean = String(text.filter(Self.isPrintable).prefix(Self.maxQueryLength))
         if clean.allSatisfy(\.isWhitespace) { clean = "" }

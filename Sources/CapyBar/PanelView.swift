@@ -356,11 +356,8 @@ private struct UpdateRow: View {
     }
 }
 
-/// A row of the section under the icons, like a row of the system's Wi-Fi menu: the
-/// glyph in a circle, title over subtitle, and a plate only under the pointer and only
-/// when the row does something (it has a trailing glyph). The trailing glyph sits in the
-/// same column as the gear above; the plate reaches past the content, so the content
-/// keeps the full width.
+/// A row under the icons, like a row of the system's Wi-Fi menu. The plate shows under
+/// the pointer only when the row does something.
 private struct PanelRow: View {
     let symbol: String
     let symbolColor: Color
@@ -425,11 +422,8 @@ struct VersionLabel: View {
     }
 }
 
-/// Shown while searching: body-size text like the rest of the panel, no box, a hairline
-/// under it. It
-/// only displays the query: typing reaches the panel through the key monitor, so nothing
-/// depends on which view has the focus, and every arrow key keeps moving through the
-/// icons. The caret is drawn so the field reads as ready to type into.
+/// Shows the query only. Keys reach the panel through the key monitor, so arrow keys
+/// keep moving through the icons.
 private struct SearchField: View {
     let controller: CubbyController
 
@@ -482,12 +476,8 @@ private struct SearchField: View {
     @State private var lastEdit = Date()
 }
 
-/// A text caret that blinks like the system's: hard on and off every half second, and
-/// solid again from each keystroke. It never animates, so it sits right after the text
-/// from the first frame and moves with it at once. The redraws are paced by a timeline
-/// that runs only while the field is on screen, and stop with the panel. Steady when
-/// Reduce Motion is on. Gone, with its place kept, while the keys go elsewhere (the
-/// shortcut recorder).
+/// Blinks like the system caret, solid again after each keystroke. Steady with Reduce
+/// Motion; hidden (space kept) while keys go elsewhere.
 private struct Caret: View {
     /// The last edit; the caret shows solid from here.
     let since: Date

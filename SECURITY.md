@@ -3,7 +3,7 @@
 ## What CapyBar can access
 
 - **Accessibility.** Needed to read menu bar items (`AXExtrasMenuBar`) and press them (`AXPress`). To list icons macOS folded behind the menu bar's overflow arrow, it also reads which processes own a place in MenuBarAgent's bar; it never opens those apps' elements or menus. CapyBar does not read window contents, keystrokes or text in other apps.
-- **Clicks, while icons are hidden.** To open Notification Center from the clock (see [How it works](docs/HOW_IT_WORKS.md#clicking-the-clock)), CapyBar runs an event tap on left clicks, which Accessibility allows. It holds back only a click on the clock, for a few hundred milliseconds (never more than 1.5 s), and then lets it through; every other click passes at once, and while Notification Center is open its position only tells whether it closed it. It also reads the clock's position and whether Notification Center is open through Accessibility. Nothing is recorded or stored. The tap is removed as soon as Accessibility is revoked or CapyBar is uninstalled.
+- **Clicks, while icons are hidden.** To open Notification Center from the clock, CapyBar watches left clicks with an event tap, which Accessibility allows. Only a click on the clock is held, for at most 1.5 s; every other click passes at once. Nothing is recorded or stored, and the tap goes away when Accessibility is revoked. [Details](docs/HOW_IT_WORKS.md#clicking-the-clock).
 - **No Screen Recording.** The panel shows app icons, not captures of the menu bar.
 - **No network by default.** No analytics or accounts. The only request CapyBar ever makes is the update check: when you choose Check for Updates or turn on automatic checks, it downloads `version.json` from the latest GitHub release over HTTPS, without cookies.
 - **Network state, read locally.** To show VPN status, CapyBar reads which VPNs are set up and whether one is connected from macOS's System Configuration. Nothing from it is stored or sent.
@@ -11,7 +11,7 @@
 
 Releases are built by GitHub Actions from the tagged commit, with a build provenance attestation. To check a download: `gh attestation verify CapyBar.zip -R stepn1k/CapyBar`. From 0.6 the app is signed with a Developer ID (team `JWZV3K7K8X`) and notarized by Apple: `spctl --assess --verbose=2 /Applications/CapyBar.app`. The signing keys are GitHub secrets that only the release job on `main` can read.
 
-CapyBar calls a private macOS framework (`MenuBarClientCore`). It is loaded at runtime and checked once before the first call; if Apple changed it, CapyBar turns the feature off instead of calling it. See [How it works](docs/HOW_IT_WORKS.md).
+CapyBar calls a private macOS framework (`MenuBarClientCore`), checked before first use and turned off if Apple changed it. See [How it works](docs/HOW_IT_WORKS.md#private-api-safety).
 
 ## Reporting a vulnerability
 

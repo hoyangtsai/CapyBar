@@ -22,10 +22,8 @@ enum Uninstaller {
         }
     }
 
-    /// Order matters: `tccutil` finds the app through LaunchServices, so permissions
-    /// are reset while the bundle is still in place, and only then is it trashed.
-    /// On success the caller must quit at once.
-    /// The bundle goes to the Trash, not deleted outright, so it can be put back.
+    /// Resets permissions while the bundle is still in place (`tccutil` finds it through
+    /// LaunchServices), then moves it to the Trash. On success the caller must quit at once.
     static func uninstall(bundleID: String, bundleURL: URL) async -> Failure? {
         guard !bundleID.isEmpty, bundleURL.pathExtension == "app" else { return .notABundle }
 
@@ -42,8 +40,7 @@ enum Uninstaller {
             if wasLoginItem { LoginItem.set(true) }
             return .notTrashed(error.localizedDescription)
         }
-        // Last, so a failed step above leaves the settings intact and CapyBar keeps
-        // working as before. The caller quits right after.
+        // Last, so a failed step above leaves the settings intact.
         UserDefaults.standard.removePersistentDomain(forName: bundleID)
         return nil
     }

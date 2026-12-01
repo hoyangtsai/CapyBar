@@ -77,7 +77,7 @@ brew install --cask stepn1k/capybar/capybar
 
 `brew upgrade --cask capybar` updates it.
 
-If CapyBar helps, a ⭐ on GitHub helps others find it.
+Like CapyBar? A ⭐ on GitHub helps others find it.
 
 ## FAQ
 
@@ -90,13 +90,7 @@ Hide the icons you don't need every day, and the rest fit next to the notch agai
 <details>
 <summary><b>Is CapyBar an alternative to Bartender, Ice or Hidden Bar?</b></summary>
 
-Yes, for the main job: choosing which icons are shown. CapyBar is free, native and lightweight. It uses macOS 27's own menu bar allowlist and hides whole apps rather than single icons.
-</details>
-
-<details>
-<summary><b>Which permissions does CapyBar need?</b></summary>
-
-Only Accessibility. No Screen Recording, no Input Monitoring.
+Yes, for the main job: choosing which icons are shown. CapyBar is free, native and lightweight. It hides whole apps rather than single icons.
 </details>
 
 <details>
@@ -125,6 +119,6 @@ Right-click the capybara and choose Uninstall CapyBar. It removes its settings a
 
 ## More
 
-[How it works](docs/HOW_IT_WORKS.md) · [Build it yourself](CONTRIBUTING.md#build) · [Reliability](docs/RELIABILITY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Questions](https://github.com/stepn1k/CapyBar/discussions) · [Report a bug](https://github.com/stepn1k/CapyBar/issues/new/choose)
+[How it works](docs/HOW_IT_WORKS.md) · [Reliability](docs/RELIABILITY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Questions](https://github.com/stepn1k/CapyBar/discussions) · [Report a bug](https://github.com/stepn1k/CapyBar/issues/new/choose)
 
 CapyBar is [MIT](LICENSE) licensed.

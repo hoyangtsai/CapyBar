@@ -31,10 +31,6 @@
   <a href="#faq">FAQ</a>
 </p>
 
-<p align="center">
-  <img src="docs/demo.gif" width="720" alt="Switching on apps in CapyBar's settings removes their icons from the menu bar. Clicking the capybara shows them in a panel.">
-</p>
-
 Too many menu bar icons, or some stuck behind the notch? CapyBar hides the ones you pick and keeps them one click away, under the capybara.
 
 - **Light and native.** Built in Swift with no third-party code. Uses no CPU while idle.
@@ -49,25 +45,29 @@ Too many menu bar icons, or some stuck behind the notch? CapyBar hides the ones 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Find any icon from the keyboard</h3>
-      <p>Set a shortcut in Options (behind the gear) and CapyBar opens ready to search. Type a name or pick an icon with the arrow keys, then open it with <kbd>Return</kbd>.</p>
-      <img src="docs/keyboard.gif" width="100%" alt="The shortcut opens the panel with the search field ready. The arrow keys move between hidden icons. Typing “slack” narrows the panel down to Slack.">
+      <img src="docs/demo.gif" width="360" alt="Switching on apps in CapyBar's settings removes their icons from the menu bar. Clicking the capybara shows them in a panel.">
+      <h3>Hide the icons you pick</h3>
+      <p>Switch on an app and its icon leaves the menu bar. It waits in the panel under the capybara.</p>
     </td>
     <td width="50%" valign="top">
+      <img src="docs/keyboard-settings.gif" width="360" alt="Tab moves from the icons to the settings. The arrow keys pick a row on the Options tab and Space turns VPN status off. On the Apps tab Space hides and shows apps. Typing “cl” finds Claude.">
+      <h3>Change settings without the mouse</h3>
+      <p>Press <kbd>Tab</kbd> to jump to the settings. Pick a row with the arrow keys and turn it on or off with <kbd>Space</kbd>. <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd> change the order of apps.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/keyboard.gif" width="360" alt="The shortcut opens the panel with the search field ready. The arrow keys move between hidden icons. Typing “slack” narrows the panel down to Slack.">
+      <h3>Find any icon from the keyboard</h3>
+      <p>Set a shortcut in Options and CapyBar opens ready to search. Type a name or use the arrow keys, then press <kbd>Return</kbd>.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/vpn.png" width="360" alt="The capybara wears a shield. The panel shows the connected VPN under the hidden icons.">
       <h3>See your VPN at a glance</h3>
       <p>When a VPN is on, the capybara wears a small shield. The VPN sits under the hidden icons in the panel, even if its own icon is hidden.</p>
-      <img src="docs/vpn.png" width="100%" alt="The capybara wears a shield. The panel shows the connected VPN under the hidden icons.">
     </td>
   </tr>
 </table>
-
-### Change settings without the mouse
-
-Press <kbd>Tab</kbd> to jump to the settings. Pick a row with the arrow keys and turn it on or off with <kbd>Space</kbd>. <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd> change the order of apps.
-
-<p align="center">
-  <img src="docs/keyboard-settings.gif" width="360" alt="Tab moves from the icons to the gear and opens settings. The arrow keys pick a row on the Options tab and Space turns VPN status off. On the Apps tab Space hides and shows apps. Typing “cl” finds Claude.">
-</p>
 
 ## Install
 

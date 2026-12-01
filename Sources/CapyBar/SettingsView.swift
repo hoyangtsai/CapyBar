@@ -9,17 +9,16 @@ struct SettingsSection: View {
 
     private enum Tab: Hashable { case apps, options }
 
-    private static let rowHeight: CGFloat = 28
     private static let maxListHeight: CGFloat = 240
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             FullWidthTabs(titles: ["Apps", "Options"], selection: tabIndex)
             // Each tab is as tall as its own content, so a short app list leaves no gap
             // above the version line. The panel grows downwards, so the tabs and the
             // gear stay under the pointer when it changes height.
             switch tab {
-            case .apps: Card { appList }
+            case .apps: apps
             case .options: options
             }
             HStack {
@@ -27,6 +26,7 @@ struct SettingsSection: View {
                 Spacer()
                 TipsButton(hotkey: controller.hotkey)
             }
+            .padding(.horizontal, SettingsMetrics.inset)
         }
         .controlSize(.small)
         .onChange(of: tab) { controller.isRecordingHotkey = false }
@@ -42,7 +42,7 @@ struct SettingsSection: View {
     /// Grouped like System Settings: what gets hidden, what the panel does, and the
     /// set-once switches last.
     private var options: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             OptionGroup("Hiding") {
                 SwitchRow("Hide new apps", isOn: $controller.hideNewApps)
                     .help("Hide a newly installed app’s icon the first time it appears")
@@ -102,24 +102,54 @@ struct SettingsSection: View {
         )
     }
 
+    /// A switch alone does not say whether on means shown or hidden, so the column is
+    /// named, the way System Settings names its columns.
+    private var apps: some View {
+        VStack(alignment: .leading, spacing: SettingsMetrics.headerSpacing) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader("Menu bar icons")
+                Spacer()
+                if !controller.appEntries.isEmpty {
+                    // Centred over the switches below.
+                    Text("Hide")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: SettingsMetrics.switchWidth)
+                        .padding(.trailing, SettingsMetrics.inset)
+                        .accessibilityHidden(true)
+                }
+            }
+            Card { appList }
+        }
+    }
+
     @ViewBuilder private var appList: some View {
         if controller.appEntries.isEmpty {
             Text(controller.isScanning ? "Looking for icons…" : "No other icons in the menu bar.")
                 .foregroundStyle(.secondary)
-                .padding(.vertical, 4)
+                .frame(minHeight: SettingsMetrics.rowHeight)
         } else {
             // A List, not a ScrollView: only List gives native drag-to-reorder on macOS.
             // It does not size to its content, so its height is set from the row count.
             List {
                 ForEach(controller.appEntries) { entry in
-                    AppRow(entry: entry, isHidden: hiddenBinding(for: entry.bundleID))
+                    AppRow(
+                        entry: entry, isHidden: hiddenBinding(for: entry.bundleID),
+                        showsSeparator: entry.id != controller.appEntries.first?.id)
                 }
                 .onMove(perform: controller.moveApps)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .environment(\.defaultMinListRowHeight, Self.rowHeight)
-            .frame(height: min(CGFloat(controller.appEntries.count) * Self.rowHeight, Self.maxListHeight))
+            .environment(\.defaultMinListRowHeight, SettingsMetrics.rowHeight)
+            // A macOS List insets every cell by its table's intercell spacing (8 pt
+            // leading, 9 pt trailing) whatever the row insets say. Undone here, so the
+            // switches line up with "Hide" and with the cards on the Options tab.
+            .padding(.leading, -8)
+            .padding(.trailing, -9)
+            .frame(
+                height: min(CGFloat(controller.appEntries.count) * SettingsMetrics.rowHeight, Self.maxListHeight)
+            )
         }
     }
 
@@ -134,12 +164,19 @@ struct SettingsSection: View {
 private struct AppRow: View {
     let entry: CubbyController.AppEntry
     @Binding var isHidden: Bool
+    let showsSeparator: Bool
+
+    private static let handleWidth: CGFloat = 12
+    private static let iconSize: CGFloat = 20
+    private static let spacing: CGFloat = 8
 
     var body: some View {
-        SwitchRow(entry.isRunning ? entry.name : "\(entry.name), not running", isOn: $isHidden) {
+        // The column title "Hide" is only drawn, so the switch names the action itself.
+        SwitchRow("Hide \(entry.name)", hint: entry.isRunning ? nil : "Not running", isOn: $isHidden) {
             Image(systemName: "line.3.horizontal")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                .frame(width: Self.handleWidth)
                 .help("Drag to reorder")
             Group {
                 if let icon = entry.icon {
@@ -151,7 +188,7 @@ private struct AppRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 20, height: 20)
+            .frame(width: Self.iconSize, height: Self.iconSize)
             .grayscale(entry.isRunning ? 0 : 1)
             .opacity(entry.isRunning ? 1 : 0.5)
             Text(entry.name)
@@ -166,6 +203,13 @@ private struct AppRow: View {
             }
         }
         .help(help)
+        // Drawn here rather than by the List, so it starts at the name like in Apple's
+        // lists with icons, and moves with its row while dragging.
+        .overlay(alignment: .top) {
+            if showsSeparator {
+                Divider().padding(.leading, Self.handleWidth + Self.iconSize + 2 * Self.spacing)
+            }
+        }
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
     }
@@ -242,6 +286,7 @@ private struct ShortcutRow: View {
                 Spacer(minLength: 8)
                 keyBox
             }
+            .frame(minHeight: SettingsMetrics.rowHeight)
             if let problem = controller.hotkeyProblem {
                 Text(problem)
                     .font(.caption)
@@ -367,8 +412,7 @@ private struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             content
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, SettingsMetrics.inset)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
 }
@@ -384,33 +428,62 @@ private struct OptionGroup<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: SettingsMetrics.headerSpacing) {
+            SectionHeader(title)
             Card { content }
         }
+    }
+}
+
+/// Spacing on a 4 pt grid, after the panels Apple opens from the menu bar (Wi-Fi,
+/// Bluetooth): titles, card content and the footer all start at the same inset.
+private enum SettingsMetrics {
+    /// From a card's edge to its content; titles and the footer line up with it.
+    static let inset: CGFloat = 8
+    static let rowHeight: CGFloat = 28
+    /// A mini switch's frame, measured on macOS 27.
+    static let switchWidth: CGFloat = 36
+    /// Between a section title and its card.
+    static let headerSpacing: CGFloat = 6
+    /// Between sections, and around the tabs and the footer.
+    static let sectionSpacing: CGFloat = 16
+}
+
+/// A section title above a card, small, bold and grey like in the Wi-Fi and Bluetooth
+/// menus: a panel under the menu bar, not a Settings window.
+private struct SectionHeader: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, SettingsMetrics.inset)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
 /// Hairline between rows of one card.
 private struct CardDivider: View {
     var body: some View {
-        Divider().padding(.vertical, 5)
+        Divider()
     }
 }
 
 /// Label on the left, switch pinned to the right edge, so every switch lines up.
-/// `name` is what VoiceOver reads for the switch; the label beside it is only drawn.
+/// `name` is what VoiceOver reads for the switch, `hint` after a pause; the label beside
+/// it is only drawn.
 private struct SwitchRow<Label: View>: View {
     let name: String
+    var hint: String?
     @Binding var isOn: Bool
     @ViewBuilder var label: Label
 
-    init(_ name: String, isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {
+    init(_ name: String, hint: String? = nil, isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {
         self.name = name
+        self.hint = hint
         _isOn = isOn
         self.label = label()
     }
@@ -425,7 +498,9 @@ private struct SwitchRow<Label: View>: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .controlSize(.mini)
+                .accessibilityHint(hint ?? "")
         }
+        .frame(minHeight: SettingsMetrics.rowHeight)
     }
 }
 

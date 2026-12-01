@@ -6,7 +6,7 @@
 
 <p align="center">
   Lightweight menu bar manager for <b>macOS 27</b>.<br>
-  Free and open source. No ads, no tracking.
+  Free and open source.
 </p>
 
 <p align="center">

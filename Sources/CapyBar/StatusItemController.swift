@@ -135,7 +135,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         let route = PanelKeyRoute(
             keyCode: event.keyCode, characters: event.characters ?? "",
             modifiers: KeyCombo.Modifiers(event.modifierFlags))
-        switch controller.handlePanelKey(route) {
+        switch controller.handlePanelKey(route, isRepeat: event.isARepeat) {
         case .ignored:
             return false
         case .handled:
@@ -144,6 +144,14 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             if controller.panelEntries.indices.contains(index), !controller.isBusy {
                 openEntry(controller.panelEntries[index], secondary: false)
             }
+            return true
+        case .activate(.vpn):
+            if !controller.isBusy { openVPN() }
+            return true
+        case .activate(.update):
+            Updater.shared.openDownloadPage()
+            return true
+        case .activate, .switchTab, .moveRow:
             return true
         case .close:
             popover.performClose(nil)

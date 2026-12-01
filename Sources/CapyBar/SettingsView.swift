@@ -4,20 +4,24 @@ import SwiftUI
 
 struct SettingsSection: View {
     @Bindable var controller: CubbyController
-    /// Resets to Apps each time settings open: that is what people come here for.
-    @State private var tab = Tab.apps
-
-    private enum Tab: Hashable { case apps, options }
 
     private static let maxListHeight: CGFloat = 240
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             FullWidthTabs(titles: ["Apps", "Options"], selection: tabIndex)
+                .overlay {
+                    if controller.panelFocus == .settingsTabs {
+                        RoundedRectangle(cornerRadius: 7)
+                            .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 2)
+                            .padding(-3)
+                            .allowsHitTesting(false)
+                    }
+                }
             // Each tab is as tall as its own content, so a short app list leaves no gap
             // above the version line. The panel grows downwards, so the tabs and the
             // gear stay under the pointer when it changes height.
-            switch tab {
+            switch controller.settingsTab {
             case .apps: apps
             case .options: options
             }
@@ -33,13 +37,12 @@ struct SettingsSection: View {
             .padding(.horizontal, SettingsMetrics.inset)
         }
         .controlSize(.small)
-        .onChange(of: tab) { controller.isRecordingHotkey = false }
     }
 
     private var tabIndex: Binding<Int> {
         Binding(
-            get: { tab == .apps ? 0 : 1 },
-            set: { tab = $0 == 0 ? .apps : .options }
+            get: { controller.settingsTab.rawValue },
+            set: { controller.settingsTab = CubbyController.SettingsTab(rawValue: $0) ?? .apps }
         )
     }
 
@@ -49,15 +52,19 @@ struct SettingsSection: View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             OptionGroup("Hiding") {
                 SwitchRow("Hide new apps", isOn: $controller.hideNewApps)
+                    .keyboardFocus(controller.isFocused(.hideNewApps))
                     .help("Hide a newly installed app’s icon the first time it appears")
-                CardDivider()
+                CardDivider(isHidden: controller.isFocused(.hideNewApps) || controller.isFocused(.showsNotRunningApps))
                 SwitchRow("Keep apps that aren’t running", isOn: $controller.showsNotRunningApps)
+                    .keyboardFocus(controller.isFocused(.showsNotRunningApps))
                     .help("Keep hidden apps that aren’t running in this panel, greyed out; click one to open it")
             }
             OptionGroup("Panel") {
                 ShortcutRow(controller: controller)
-                CardDivider()
+                    .keyboardFocus(controller.isFocused(.shortcut))
+                CardDivider(isHidden: controller.isFocused(.shortcut) || controller.isFocused(.vpnStatus))
                 SwitchRow("VPN status", isOn: $controller.showsVPNStatus)
+                    .keyboardFocus(controller.isFocused(.vpnStatus))
                     .help(
                         """
                         Add a shield to the capybara while a VPN is connected, and a row under the \
@@ -66,13 +73,15 @@ struct SettingsSection: View {
             }
             OptionGroup("General") {
                 SwitchRow("Open at login", isOn: openAtLogin)
+                    .keyboardFocus(controller.isFocused(.openAtLogin))
                     .disabled(!controller.canHide)
                     .help(
                         controller.canHide
                             ? "Start CapyBar when you log in, so hidden icons stay hidden after a restart"
                             : "Available once CapyBar is in the Applications folder")
-                CardDivider()
+                CardDivider(isHidden: controller.isFocused(.openAtLogin) || controller.isFocused(.checksForUpdates))
                 SwitchRow("Check for updates", isOn: checksForUpdates)
+                    .keyboardFocus(controller.isFocused(.checksForUpdates))
                     .help(
                         """
                         Once a day, download a small file from GitHub with the newest version number. \
@@ -87,6 +96,7 @@ struct SettingsSection: View {
                     }
                     .font(.caption)
                     .padding(.vertical, 4)
+                    .keyboardFocus(controller.isFocused(.loginApproval))
                 }
             }
         }
@@ -135,13 +145,23 @@ struct SettingsSection: View {
         } else {
             // A List, not a ScrollView: only List gives native drag-to-reorder on macOS.
             // It does not size to its content, so its height is set from the row count.
-            List {
-                ForEach(controller.appEntries) { entry in
-                    AppRow(
-                        entry: entry, isHidden: hiddenBinding(for: entry.bundleID),
-                        showsSeparator: entry.id != controller.appEntries.first?.id)
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Array(controller.appEntries.enumerated()), id: \.element.id) { position, entry in
+                        AppRow(
+                            entry: entry, isHidden: hiddenBinding(for: entry.bundleID),
+                            // Like a selected row in a system list, the plate has no
+                            // hairline through it above or below.
+                            showsSeparator: position > 0 && !isFocusedApp(position)
+                                && !isFocusedApp(position - 1),
+                            isFocused: isFocusedApp(position))
+                    }
+                    .onMove(perform: controller.moveApps)
                 }
-                .onMove(perform: controller.moveApps)
+                // The keyboard's row stays in sight in a long list.
+                .onChange(of: controller.focusedSettingsRowID) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -157,6 +177,10 @@ struct SettingsSection: View {
         }
     }
 
+    private func isFocusedApp(_ position: Int) -> Bool {
+        controller.appEntries.indices.contains(position) && controller.isFocused(controller.appEntries[position])
+    }
+
     private func hiddenBinding(for bundleID: String) -> Binding<Bool> {
         Binding(
             get: { controller.hidden.contains(bundleID) },
@@ -169,6 +193,7 @@ private struct AppRow: View {
     let entry: CubbyController.AppEntry
     @Binding var isHidden: Bool
     let showsSeparator: Bool
+    let isFocused: Bool
 
     private static let handleWidth: CGFloat = 12
     private static let iconSize: CGFloat = 20
@@ -194,6 +219,7 @@ private struct AppRow: View {
                     .fixedSize()
             }
         }
+        .keyboardFocus(isFocused)
         .help(help)
         // Drawn here rather than by the List, so it starts at the name like in Apple's
         // lists with icons, and moves with its row while dragging.
@@ -255,6 +281,9 @@ private struct TipsButton: View {
                     tip("Type or ⌘F", "Search")
                     tip("← → ↑ ↓", "Choose an icon")
                     tip("Return", "Open its menu")
+                    tip("Tab", "Move to the gear, VPN, update and settings")
+                    tip("Space", "Turn on or off in settings")
+                    tip("⌥↑ ⌥↓", "Reorder apps")
                     tip("Esc", "Clear search, then close CapyBar")
                     tip("Right-click an icon", "Its right-click menu")
                     tip("Right-click CapyBar", "More, like Show All Icons")
@@ -474,10 +503,28 @@ private struct SectionHeader: View {
     }
 }
 
+extension View {
+    /// The settings row Tab and the arrows chose: the accent plate of a selected icon,
+    /// 2 pt inside the card on every side, its corners following the card's.
+    func keyboardFocus(_ isFocused: Bool) -> some View {
+        background {
+            if isFocused {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.accentColor.opacity(0.3))
+                    .padding(.horizontal, 2 - SettingsMetrics.inset)
+                    .padding(.vertical, 2)
+            }
+        }
+    }
+}
+
 /// Hairline between rows of one card.
+/// Hidden (but keeping its place) next to the keyboard's row, as in a system list.
 private struct CardDivider: View {
+    var isHidden = false
+
     var body: some View {
-        Divider()
+        Divider().opacity(isHidden ? 0 : 1)
     }
 }
 

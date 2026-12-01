@@ -113,7 +113,52 @@ final class CubbyController {
     @ObservationIgnored var onVPNChange: (() -> Void)?
 
     /// Reset when the panel closes.
-    var showsSettings = false
+    var showsSettings = false {
+        // Settings open on Apps each time: that is what people come here for.
+        didSet { if showsSettings, !oldValue { settingsTab = .apps } }
+    }
+
+    enum SettingsTab: Int, CaseIterable { case apps, options }
+
+    var settingsTab = SettingsTab.apps {
+        didSet {
+            guard settingsTab != oldValue else { return }
+            isRecordingHotkey = false
+            navigator.clearRow()
+        }
+    }
+
+    /// The Options tab's rows, in the order drawn, for the keyboard.
+    enum OptionRow: String, CaseIterable {
+        case hideNewApps, showsNotRunningApps, shortcut, vpnStatus, openAtLogin, checksForUpdates
+        /// The link to Login Items, only while macOS waits for the user's approval.
+        case loginApproval
+    }
+
+    /// The zone Tab chose, while the panel still shows it. The navigator hears of a zone
+    /// going only at the next key, so the views ask here.
+    var panelFocus: PanelNavigator.Zone? {
+        navigator.focus.flatMap { panelZones.contains($0) ? $0 : nil }
+    }
+
+    /// The settings row the keyboard chose (a bundle ID or an `OptionRow`), while Tab is
+    /// on the rows.
+    var focusedSettingsRowID: String? {
+        panelFocus == .settingsRows ? navigator.rowID : nil
+    }
+
+    func isFocused(_ option: OptionRow) -> Bool {
+        settingsTab == .options && focusedSettingsRowID == option.rawValue
+    }
+
+    func isFocused(_ entry: AppEntry) -> Bool {
+        settingsTab == .apps && focusedSettingsRowID == entry.bundleID
+    }
+
+    /// Nothing is hidden yet: the panel offers Choose Apps… where the icons would be.
+    var showsChooseApps: Bool {
+        isReady && !isPaused && panelEntries.isEmpty && !isScanning && hidden.isEmpty && !showsSettings
+    }
 
     /// The panel's keyboard state: search query, matches, selection, search field.
     private(set) var navigator = PanelNavigator(columns: PanelMetrics.columns)
@@ -123,29 +168,115 @@ final class CubbyController {
         navigator.results.compactMap { panelEntries.indices.contains($0) ? panelEntries[$0] : nil }
     }
 
-    /// Keys only mean something while there are icons to move through; Escape always
-    /// closes.
-    private var acceptsPanelKeys: Bool { isTrusted && !isPaused && !panelEntries.isEmpty }
+    /// Searching and the arrows only mean something while there are icons to move through.
+    private var hasIconKeys: Bool { isTrusted && !isPaused && !panelEntries.isEmpty }
+
+    /// What Tab moves between, in panel order: what the panel shows and can press now.
+    private var panelZones: [PanelNavigator.Zone] {
+        var shown = PanelNavigator.Shown()
+        shown.icons = hasIconKeys
+        shown.resume = isPaused
+        shown.chooseApps = showsChooseApps
+        shown.vpn = vpn != nil && canOpenVPNApp && !isBusy
+        shown.update = Updater.shared.available != nil
+        shown.moveToApplications = canMoveToApplications
+        shown.settings = showsSettings
+        shown.settingsRows = !settingsRows.isEmpty
+        return PanelNavigator.zones(for: shown)
+    }
+
+    /// The open settings tab's rows, by ID, in the order drawn.
+    private var settingsRows: [String] {
+        switch settingsTab {
+        case .apps: return appEntries.map(\.bundleID)
+        case .options:
+            return OptionRow.allCases.filter { $0 != .loginApproval || loginItemNeedsApproval }.map(\.rawValue)
+        }
+    }
 
     /// A key-down while the panel is open, already translated (`PanelKeyRoute`). Returns
-    /// what the panel must do; `.ignored` lets the event go on to the system.
-    func handlePanelKey(_ route: PanelKeyRoute) -> PanelNavigator.Effect {
-        guard acceptsPanelKeys else { return route == .key(.escape) ? .close : .ignored }
-        let effect: PanelNavigator.Effect
+    /// what the panel must do; `.ignored` lets the event go on to the system. Escape
+    /// always closes.
+    /// `isRepeat`: the key is held down (`PanelNavigator.handle`).
+    func handlePanelKey(_ route: PanelKeyRoute, isRepeat: Bool = false) -> PanelNavigator.Effect {
+        guard isReady else { return route == .key(.escape) ? .close : .ignored }
+        navigator.setZones(panelZones, rows: settingsRows)
+        if !hasIconKeys {
+            // Without icons there is no search: only Tab, Escape and the keys that work
+            // where Tab went.
+            switch route {
+            case .key(.tab), .key(.backTab), .key(.escape): break
+            case .key(.returnKey), .key(.text(" ")), .key(.left), .key(.right), .key(.up), .key(.down),
+                .key(.moveItemUp), .key(.moveItemDown):
+                if navigator.isOnIcons { return .ignored }
+            default: return .ignored
+            }
+        }
         switch route {
         case .passThrough:
             return .ignored
         case .openSearch:
             navigator.openSearch()
-            effect = .handled
+            return .handled
         case .paste:
             guard let text = NSPasteboard.general.string(forType: .string) else { return .handled }
             navigator.paste(text)
-            effect = .handled
+            return .handled
         case .key(let key):
-            effect = navigator.handle(key)
+            let effect = navigator.handle(key, isRepeat: isRepeat)
+            switch effect {
+            case .activate(.settings):
+                showsSettings.toggle()
+            case .activate(.resume):
+                isPaused = false
+            case .activate(.chooseApps):
+                showsSettings = true
+            case .activate(.moveToApplications):
+                moveToApplications()
+            case .activate(.settingsTabs):
+                settingsTab = settingsTab == .apps ? .options : .apps
+            case .switchTab(let step):
+                settingsTab = SettingsTab(rawValue: settingsTab.rawValue + step) ?? settingsTab
+            case .activate(.settingsRows):
+                if let id = navigator.rowID { pressSettingsRow(id) }
+            case .moveRow(let row, let step):
+                moveSettingsRow(row, by: step)
+            default:
+                return effect
+            }
+            return .handled
         }
-        return effect
+    }
+
+    /// Return or Space on a settings row: flips its switch, or records the shortcut.
+    private func pressSettingsRow(_ id: String) {
+        switch settingsTab {
+        case .apps:
+            guard appEntries.contains(where: { $0.bundleID == id }) else { return }
+            setHidden(!hidden.contains(id), for: id)
+        case .options:
+            switch OptionRow(rawValue: id) {
+            case .hideNewApps: hideNewApps.toggle()
+            case .showsNotRunningApps: showsNotRunningApps.toggle()
+            case .shortcut: isRecordingHotkey = true
+            case .vpnStatus: showsVPNStatus.toggle()
+            case .openAtLogin: if canHide { setOpensAtLogin(!opensAtLogin) }
+            case .checksForUpdates: Updater.shared.checksAutomatically.toggle()
+            case .loginApproval: LoginItem.openSystemSettings()
+            case nil: break
+            }
+        }
+    }
+
+    /// ⌥↑ ⌥↓ on the Apps tab: the same reordering as dragging.
+    private func moveSettingsRow(_ row: Int, by step: Int) {
+        let target = row + step
+        guard settingsTab == .apps, appEntries.indices.contains(row), appEntries.indices.contains(target) else {
+            return
+        }
+        // `moveApps` takes List's destination: the index before the move.
+        // The choice is kept by bundle ID, so it moves with the row.
+        moveApps(from: IndexSet(integer: row), to: step > 0 ? target + 1 : target)
     }
 
     /// The field's clear button.

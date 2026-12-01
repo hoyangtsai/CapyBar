@@ -30,11 +30,16 @@ struct PanelView: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 4) {
                         if let vpn = controller.vpn {
-                            VPNRow(vpn: vpn, canOpen: controller.canOpenVPNApp, open: openVPN)
-                                .disabled(controller.isBusy)
+                            VPNRow(
+                                vpn: vpn, canOpen: controller.canOpenVPNApp,
+                                isFocused: controller.panelFocus == .vpn, open: openVPN
+                            )
+                            .disabled(controller.isBusy)
                         }
                         if let update = Updater.shared.available {
-                            UpdateRow(version: update.version) { Updater.shared.openDownloadPage() }
+                            UpdateRow(version: update.version, isFocused: controller.panelFocus == .update) {
+                                Updater.shared.openDownloadPage()
+                            }
                         }
                     }
                 }
@@ -48,6 +53,7 @@ struct PanelView: View {
                 if controller.canMoveToApplications {
                     Button("Move to Applications") { controller.moveToApplications() }
                         .controlSize(.small)
+                        .keyboardFocus(controller.panelFocus == .moveToApplications)
                         .help("Move CapyBar into the Applications folder and open it again from there")
                 }
                 if controller.showsSettings {
@@ -106,6 +112,7 @@ struct PanelView: View {
                     .alignedWithGear()
                 Button("Hide Again") { controller.isPaused = false }
                     .controlSize(.small)
+                    .keyboardFocus(controller.panelFocus == .resume)
                     .help("Hide the icons in CapyBar again")
             }
         } else if controller.panelEntries.isEmpty {
@@ -130,6 +137,14 @@ private struct GearButton: View {
                     .symbolVariant(controller.showsSettings ? .fill : .none)
                     .foregroundStyle(controller.showsSettings ? Color.accentColor : .secondary)
                     .frame(width: PanelMetrics.gearWidth, height: PanelMetrics.cell)
+                    // As wide as an icon's plate: the gear's own 20 pt would make a sliver.
+                    .background {
+                        if isFocused {
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.accentColor.opacity(0.3))
+                                .padding(.horizontal, (PanelMetrics.gearWidth - PanelMetrics.cell) / 2)
+                        }
+                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -145,6 +160,9 @@ private struct GearButton: View {
             }
         }
     }
+
+    /// Tab chose the gear: Return or Space opens or closes settings.
+    private var isFocused: Bool { controller.panelFocus == .settings }
 }
 
 extension VerticalAlignment {
@@ -215,7 +233,8 @@ private struct IconGrid: View {
     /// The keyboard selection (what Return opens) is accent; the pointer gets a neutral
     /// fill, so the two never look alike when they are on different icons.
     private func plate(_ entry: CubbyController.PanelEntry, at position: Int) -> Color {
-        if controller.navigator.selection == position { return .accentColor.opacity(0.3) }
+        let navigator = controller.navigator
+        if navigator.isOnIcons, navigator.selection == position { return .accentColor.opacity(0.3) }
         return hovered == entry.id && !controller.isBusy ? .primary.opacity(0.08) : .clear
     }
 }
@@ -256,6 +275,7 @@ private struct SecondaryClickCatcher: NSViewRepresentable {
 private struct VPNRow: View {
     let vpn: VPNStatus
     let canOpen: Bool
+    let isFocused: Bool
     let open: () -> Void
 
     var body: some View {
@@ -283,7 +303,8 @@ private struct VPNRow: View {
             circleColor: vpn.isConnected ? .accentColor : .primary.opacity(0.08),
             title: vpn.name,
             subtitle: state,
-            trailingSymbol: canOpen ? "chevron.right" : nil)
+            trailingSymbol: canOpen ? "chevron.right" : nil,
+            isFocused: isFocused)
     }
 
     private var state: String { vpn.isConnected ? "Connected" : "Not Connected" }
@@ -294,13 +315,14 @@ private struct EmptyCubby: View {
     let controller: CubbyController
 
     var body: some View {
-        if showsButton {
+        if controller.showsChooseApps {
             // One row, as tall as a row of icons, so the gear sits level with both.
             HStack(spacing: PanelMetrics.gearSpacing) {
                 Text(text).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Button("Choose Apps…") { controller.showsSettings = true }
                     .controlSize(.small)
+                    .keyboardFocus(controller.panelFocus == .chooseApps)
                     .help("Choose the apps to hide")
             }
             .frame(minHeight: PanelMetrics.cell)
@@ -310,10 +332,6 @@ private struct EmptyCubby: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .alignedWithGear()
         }
-    }
-
-    private var showsButton: Bool {
-        !controller.isScanning && controller.hidden.isEmpty && !controller.showsSettings
     }
 
     private var text: String {
@@ -330,6 +348,7 @@ private struct EmptyCubby: View {
 /// and quiet, so it never competes with the icons.
 private struct UpdateRow: View {
     let version: String
+    let isFocused: Bool
     let download: () -> Void
 
     var body: some View {
@@ -341,7 +360,8 @@ private struct UpdateRow: View {
                 title: "Update to \(version)",
                 subtitle: "Opens the download page",
                 // It leaves for the browser.
-                trailingSymbol: "arrow.up.right")
+                trailingSymbol: "arrow.up.right",
+                isFocused: isFocused)
         }
         .buttonStyle(.plain)
         .focusable(false)
@@ -354,7 +374,8 @@ private struct UpdateRow: View {
 }
 
 /// A row under the icons, like a row of the system's Wi-Fi menu. The plate shows under
-/// the pointer only when the row does something.
+/// the pointer only when the row does something; Tab's focus gets the accent, like a
+/// selected icon.
 private struct PanelRow: View {
     let symbol: String
     let symbolColor: Color
@@ -362,6 +383,7 @@ private struct PanelRow: View {
     let title: String
     let subtitle: String
     let trailingSymbol: String?
+    var isFocused = false
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
 
@@ -391,11 +413,16 @@ private struct PanelRow: View {
         .padding(.vertical, 3)
         .background {
             RoundedRectangle(cornerRadius: 6)
-                .fill(Color.primary.opacity(trailingSymbol != nil && isHovered && isEnabled ? 0.08 : 0))
+                .fill(plate)
                 .padding(.horizontal, -6)
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
+    }
+
+    private var plate: Color {
+        if isFocused { return .accentColor.opacity(0.3) }
+        return .primary.opacity(trailingSymbol != nil && isHovered && isEnabled ? 0.08 : 0)
     }
 }
 

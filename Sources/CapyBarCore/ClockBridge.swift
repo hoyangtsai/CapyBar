@@ -151,6 +151,38 @@ package struct ClockGate<Event> {
     }
 }
 
+/// When to look for the clock again after a look found none. A restarted MenuBarAgent
+/// destroys its clock at once but draws the new one about half a second later, and nothing
+/// else says when, so the look is repeated a few times and then given up until the next
+/// event (a new screen layout, a click session).
+package struct ClockSearch: Equatable {
+    /// About 16 s in all: launchd holds a MenuBarAgent that keeps dying back for ~7 s.
+    package static let delays: [TimeInterval] = [0.25, 0.5, 1, 2, 4, 8]
+
+    private var attempt = 0
+    /// A retry is waiting: another look that finds nothing doesn't start a second one.
+    package private(set) var isScheduled = false
+
+    package init() {}
+
+    /// The result of a look. Returns the delay before the next one, or nil for none.
+    package mutating func looked(found: Bool) -> TimeInterval? {
+        if found {
+            attempt = 0
+            return nil
+        }
+        guard !isScheduled, attempt < Self.delays.count else { return nil }
+        defer { attempt += 1 }
+        isScheduled = true
+        return Self.delays[attempt]
+    }
+
+    /// The scheduled retry is starting its look.
+    package mutating func retryStarted() {
+        isScheduled = false
+    }
+}
+
 /// What a session needs from the system. `SystemClockEnvironment` does the real work;
 /// tests script the answers.
 package protocol ClockEnvironment: AnyObject, Sendable {
@@ -490,6 +522,8 @@ final class ClockTap: @unchecked Sendable {
     /// Tells when the clock's text changes (every minute, or its format), so its frame is
     /// read again then rather than on a timer. Used on `queue` only.
     private var clockObserver: (observer: AXObserver, pid: pid_t)?
+    /// Used on `queue` only.
+    private var clockSearch = ClockSearch()
     var isStopped: Bool { withLockHeld { stopped } }
     private let queue = DispatchQueue(label: "app.capybar.clock", qos: .userInteractive)
     private let restoreOnMain: @MainActor @Sendable () -> Void
@@ -521,10 +555,24 @@ final class ClockTap: @unchecked Sendable {
     /// Reads the clock's frame again, and (re)subscribes to its changes when MenuBarAgent
     /// is new. Any thread.
     func refreshClocks() {
-        queue.async { [self] in
-            engine.refreshClocks()
-            watchClock()
+        queue.async { [self] in lookForClock() }
+    }
+
+    /// On `queue`. A look that finds no clock (MenuBarAgent restarting) is repeated a few
+    /// times: until a clock is watched again, nothing else would read it.
+    private func lookForClock(isRetry: Bool = false) {
+        if isRetry { clockSearch.retryStarted() }
+        // Watch first, then read: a clock drawn between the two would otherwise be
+        // watched with no frame, and no retry left to read one.
+        watchClock()
+        engine.refreshClocks()
+        let found = clockObserver != nil
+        if isRetry, found { logger.info("clock: found again") }
+        guard let delay = clockSearch.looked(found: found), !isStopped else {
+            if isRetry, !found, !isStopped { logger.error("clock: not in the menu bar, stopped looking") }
+            return
         }
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in self?.lookForClock(isRetry: true) }
     }
 
     /// The clock was rebuilt: watch the new one.
@@ -666,8 +714,7 @@ final class ClockTap: @unchecked Sendable {
                 let engine = engine!
                 queue.async {
                     let outcome = engine.run()
-                    engine.refreshClocks()
-                    self.watchClock()
+                    self.lookForClock()
                     logger.info("clock session done: \(outcome.rawValue, privacy: .public)")
                 }
             }
@@ -834,7 +881,9 @@ final class SystemClockEnvironment: ClockEnvironment, @unchecked Sendable {
     }
 
     var agentPID: pid_t? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: Self.menuBarAgentID).first?.processIdentifier
+        // A restarted agent's old entry can linger in the list for seconds, terminated.
+        NSRunningApplication.runningApplications(withBundleIdentifier: Self.menuBarAgentID)
+            .first { !$0.isTerminated }?.processIdentifier
     }
 
     func waitForMenuBarAgent() -> Bool {

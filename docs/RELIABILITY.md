@@ -6,7 +6,7 @@ Hidden icons must stay hidden through the things a Mac does every day. CapyBar's
 
 | Event | What drops the restriction | What CapyBar does |
 |---|---|---|
-| MenuBarAgent restarts (crash, `killall`, some system updates) | The restriction dies with the old process | Notices the new MenuBarAgent and resends after 1 s |
+| MenuBarAgent restarts (crash, `killall`, some system updates) | The restriction dies with the old process | Notices the new MenuBarAgent and resends after 1 s. The clock's new frame is looked for until found, so clicking it keeps opening Notification Center |
 | The Mac wakes from sleep | MenuBarAgent may restart or forget it | Resends 2 s after wake |
 | Switching back from another user, unlocking | Same | Resends 1 s after the session is active |
 | Restart and login | CapyBar can start before MenuBarAgent accepts requests | A refused or unanswered request is retried |

@@ -391,9 +391,38 @@ private func clockFailureTests() {
 }
 
 @MainActor
+private func clockSearchTests() {
+    section("Clock: finding it again after MenuBarAgent restarts")
+    do {
+        var search = ClockSearch()
+        check(search.looked(found: true) == nil, "clock found: no retry")
+    }
+    do {
+        var search = ClockSearch()
+        var delays: [TimeInterval] = []
+        while let delay = search.looked(found: false) {
+            delays.append(delay)
+            search.retryStarted()
+        }
+        check(delays == ClockSearch.delays, "no clock: retries back off (\(delays))")
+        check(delays.reduce(0, +) < 20, "and stop by themselves within 20 s")
+        check(search.looked(found: false) == nil, "a look after giving up schedules nothing")
+    }
+    do {
+        var search = ClockSearch()
+        check(search.looked(found: false) == ClockSearch.delays[0], "first miss: retry soon")
+        check(search.looked(found: false) == nil, "another miss while one waits: no second retry")
+        search.retryStarted()
+        check(search.looked(found: true) == nil, "found on the retry: done")
+        check(search.looked(found: false) == ClockSearch.delays[0], "the next restart starts from the shortest delay")
+    }
+}
+
+@MainActor
 func clockTests() {
     clockGateTests()
     clockOpenTests()
     clockCloseTests()
     clockFailureTests()
+    clockSearchTests()
 }

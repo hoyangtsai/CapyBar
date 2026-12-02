@@ -7,12 +7,13 @@ Hidden icons must stay hidden through the things a Mac does every day. CapyBar's
 | Event | What drops the restriction | What CapyBar does |
 |---|---|---|
 | MenuBarAgent restarts (crash, `killall`, some system updates) | The restriction dies with the old process | Notices the new MenuBarAgent and resends after 1 s. The clock's new frame is looked for until found, so clicking it keeps opening Notification Center |
-| The Mac wakes from sleep | MenuBarAgent may restart or forget it | Resends 2 s after wake |
+| The Mac wakes from sleep | MenuBarAgent may restart or forget it | Resends 2 s after wake. Listens to microphones and cameras again, in case a change went by while devices came back |
 | Switching back from another user, unlocking | Same | Resends 1 s after the session is active |
 | Restart and login | CapyBar can start before MenuBarAgent accepts requests | A refused or unanswered request is retried |
 | A hidden app updates and relaunches | Nothing: apps are hidden by bundle ID | Hidden again the moment it launches; the allowlist doesn't change, so the bar isn't re-laid out |
 | Any request refused or unanswered (3 s) | Every icon is shown (fail-open) | Retries |
 | A click on the clock | CapyBar itself, while Notification Center is open, so macOS takes the click | Sends it again when Notification Center (and any menu opened from the bar meanwhile) closes, or if nothing opened; after 10 minutes at most. Other resends wait for it |
+| A click on the camera and microphone row | CapyBar itself, while macOS's camera and microphone menu is open, so MenuBarAgent draws the pill it opens from | Sends it again when the menu closes, or at once if the pill or the menu doesn't show up; after 10 minutes at most. Other resends wait for it |
 
 A resend is tried up to 4 times, waiting twice as long before each retry (about 15 s in all after a restart, 30 s after a failure). Several events at once (waking usually restarts MenuBarAgent too) make one resend. Nothing is resent while nothing hidden is running or while all icons are shown. If every retry fails, CapyBar gives up and the icons stay visible, which is the safe outcome; the next event tries again.
 

@@ -26,6 +26,7 @@ scripts/bundle.sh                                                            # b
 | Opening a hidden icon's menu | `CapyBarCore/ItemPresser.swift` |
 | Panel keys and search | `CapyBarCore/PanelNavigator.swift`, `PanelSearch.swift`; key monitor in `CapyBar/StatusItemController.swift` |
 | VPN status (shield on the capybara, VPN row in the panel) | `CapyBarCore/NetworkWatch.swift`, `VPNStatus.swift`; wired in `CapyBar/CubbyController.swift` (VPN section), drawn in `StatusItemController.swift`, `CapybaraIcon.swift`, `PanelView.swift` |
+| Microphone and camera (dot on the capybara, row in the panel that opens macOS's menu for them) | `CapyBarCore/CaptureWatch.swift`, `CaptureControls.swift`; wired in `CapyBar/CubbyController.swift` (Microphone and camera section), drawn in `CapybaraIcon.swift`, `PanelView.swift` |
 | Clicking the clock while icons are hidden (opens Notification Center) | `CapyBarCore/ClockBridge.swift` (`ClockGate` decides which clicks the tap holds, `ClockEngine` runs a session), lift and resume in `Restriction.swift`; wired in `CapyBar/CubbyController.swift` (Clock section) |
 | Global shortcut | `CapyBar/HotkeyCenter.swift`, `CapyBarCore/KeyCombo.swift` |
 | Stored settings | `CapyBarCore/Preferences.swift` |

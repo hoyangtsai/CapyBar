@@ -112,6 +112,13 @@ final class CubbyController {
     /// Called when `vpn` changes, so the status item can redraw the capybara.
     @ObservationIgnored var onVPNChange: (() -> Void)?
 
+    /// What uses the microphone or camera, shown as an orange or green dot on the capybara
+    /// and a row in the panel. Hiding hides macOS's own pill for it, so the row opens the
+    /// pill's menu instead. Always on: macOS's own indicator can't be turned off either.
+    private(set) var capture = CaptureStatus()
+    /// Called when `capture` changes, so the status item can redraw the capybara.
+    @ObservationIgnored var onCaptureChange: (() -> Void)?
+
     /// Reset when the panel closes.
     var showsSettings = false {
         // Settings open on Apps each time: that is what people come here for.
@@ -177,6 +184,7 @@ final class CubbyController {
         shown.icons = hasIconKeys
         shown.resume = isPaused
         shown.chooseApps = showsChooseApps
+        shown.capture = capture.isActive && !isBusy
         shown.vpn = vpn != nil && canOpenVPNApp && !isBusy
         shown.update = Updater.shared.available != nil
         shown.moveToApplications = canMoveToApplications
@@ -393,16 +401,28 @@ final class CubbyController {
     @ObservationIgnored private lazy var networkWatch = NetworkWatch { [weak self] snapshot in
         self?.networkChanged(snapshot)
     }
+    @ObservationIgnored private lazy var captureWatch = CaptureWatch { [weak self] status in
+        self?.setCapture(status)
+    }
+    /// Counts openings of the camera and microphone menu, so each one ends only its own lift.
+    @ObservationIgnored private var captureOpenings = 0
+    /// The lift the camera and microphone menu holds: which opening made it and its
+    /// `clockLifts` count. Nil when none.
+    @ObservationIgnored private var captureLift: (opening: Int, lift: Int)?
     /// Lets the clock open Notification Center, which macOS refuses while the restriction
     /// is held (see `ClockBridge`).
     @ObservationIgnored private lazy var clockBridge = ClockBridge(
         lift: { [weak self] in self?.liftForClock() ?? false },
-        restore: { [weak self] in self?.restoreAfterClock() })
-    /// Counts lifts, so a watchdog only ends the lift it was set for.
+        restore: { [weak self] in self?.endClockLift() })
+    /// The lift the clock holds (a `clockLifts` count), nil when none. One clock session
+    /// runs at a time.
+    @ObservationIgnored private var clockLift: Int?
+    /// Counts lifts, the clock's and the camera menu's, so a watchdog or a late restore
+    /// only ends the lift it was set for.
     @ObservationIgnored private var clockLifts = 0
     /// The longest a lift may last whatever happens: the bridge itself hides again once
     /// Notification Center closes, or after `ClockEngine.closeTimeout`.
-    static let clockLiftLimit: Duration = .seconds(ClockEngine.closeTimeout + 60)
+    static let clockLiftLimit: Duration = .seconds(max(ClockEngine.closeTimeout, CaptureControls.closeTimeout) + 60)
 
     var isRestrictionAvailable: Bool { restriction.isAvailable }
 
@@ -499,10 +519,13 @@ final class CubbyController {
         // Apps launched at login before CapyBar and never seen: check them like new ones.
         considerNewApps(running.subtracting(known))
         apply()
+        // After hiding: its first Core Audio and Core Media IO calls may take a moment at login.
+        captureWatch.start()
     }
 
     /// The restriction lives in MenuBarAgent and may not outlast sleep or a switch to
-    /// another user, so it is sent again when either ends.
+    /// another user, so it is sent again when either ends. Microphone and camera listeners
+    /// are added again then too, in case a change went by while devices came back.
     private func watchSleepAndSessions() {
         let center = NSWorkspace.shared.notificationCenter
         let events: [(Notification.Name, RestrictionKeeper.Trigger)] = [
@@ -511,7 +534,10 @@ final class CubbyController {
         ]
         workspaceObservers = events.map { name, trigger in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.keeper.trigger(trigger) }
+                MainActor.assumeIsolated {
+                    self?.keeper.trigger(trigger)
+                    self?.captureWatch.resync()
+                }
             }
         }
     }
@@ -541,6 +567,7 @@ final class CubbyController {
         workspaceObservers = []
         keeper.cancel()
         networkWatch.stop()
+        captureWatch.stop()
         HotkeyCenter.shared.unregister()
         clockBridge.disarm()
         restriction.clear()
@@ -581,8 +608,60 @@ final class CubbyController {
         } else if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty {
             launch(bundleID)
         } else {
-            reportClickFailure(bundleID, "Couldn’t find the menu bar icon of \(Self.appName(bundleID)).")
+            reportFailure(
+                .app(bundleID: bundleID, text: "Couldn’t find the menu bar icon of \(Self.appName(bundleID))."))
         }
+    }
+
+    // MARK: - Microphone and camera
+
+    private func setCapture(_ status: CaptureStatus) {
+        guard status != capture else { return }
+        capture = status
+        onCaptureChange?()
+    }
+
+    /// The camera and microphone row: opens macOS's own menu for them (preview, video
+    /// effects, Mic Mode), which hiding keeps out of the menu bar. The panel is closed.
+    func openCaptureControls() {
+        guard capture.isActive, canReveal() else { return }
+        lastClick = .now
+        isBusy = true
+        notes.clearReport()
+        captureOpenings += 1
+        let opening = captureOpenings
+        CaptureControls.open(
+            lift: { [weak self] in self?.liftForCapture(opening) ?? .nothingHeld },
+            restore: { [weak self] in self?.endCaptureLift(opening) }
+        ) { [weak self] outcome in
+            guard let self else { return }
+            isBusy = false
+            switch outcome {
+            case .opened: break
+            case .pillMissing:
+                reportFailure(.general("Couldn’t open the camera and microphone menu: macOS didn’t show it."))
+            case .noResponse:
+                reportFailure(.general("The camera and microphone menu didn’t open."))
+            }
+        }
+    }
+
+    /// Called by `CaptureControls` while `isBusy`. Busy while an activation waits for
+    /// MenuBarAgent, which `canReveal` causes when it ends a clock lift just before.
+    private func liftForCapture(_ opening: Int) -> CaptureLift {
+        guard isTrusted else { return .nothingHeld }
+        guard restriction.suspend() else { return restriction.isWaiting ? .busy : .nothingHeld }
+        logger.info("restriction lifted for the camera and microphone menu")
+        captureLift = (opening, watchLift())
+        return .lifted
+    }
+
+    /// The menu of `opening` closed: hides again, unless its lift already ended (a reveal,
+    /// the watchdog) and another one, maybe a later opening's, is on now.
+    private func endCaptureLift(_ opening: Int) {
+        guard let held = captureLift, held.opening == opening else { return }
+        captureLift = nil
+        endLift(held.lift)
     }
 
     // MARK: - Shortcut
@@ -779,18 +858,40 @@ final class CubbyController {
     /// Not while an icon's menu is being opened: that reveal owns the restriction.
     private func liftForClock() -> Bool {
         guard isTrusted, !isBusy, restriction.suspend() else { return false }
+        clockLift = watchLift()
+        return true
+    }
+
+    /// The clock's session is over, or a click elsewhere ends it early: hides again,
+    /// unless its lift already ended (a reveal) and another one is on now.
+    private func endClockLift() {
+        guard let lift = clockLift else { return }
+        clockLift = nil
+        endLift(lift)
+    }
+
+    /// Hides again if `lift` is still the newest lift.
+    private func endLift(_ lift: Int) {
+        guard lift == clockLifts else { return }
+        restoreAfterLift()
+    }
+
+    /// Counts a new lift and makes sure it ends: the clock and the camera menu hide again
+    /// by themselves, this is in case they don't. Returns the lift's count.
+    private func watchLift() -> Int {
         clockLifts += 1
         let lift = clockLifts
         Task { [weak self] in
             try? await Task.sleep(for: Self.clockLiftLimit)
             guard let self, clockLifts == lift, restriction.isSuspended else { return }
-            logger.error("clock lift outlasted its limit; hiding again")
-            restoreAfterClock()
+            logger.error("lift outlasted its limit; hiding again")
+            restoreAfterLift()
         }
-        return true
+        return lift
     }
 
-    private func restoreAfterClock() {
+    /// Ends a lift for the clock or the camera and microphone menu.
+    private func restoreAfterLift() {
         guard restriction.isSuspended else { return }
         restriction.resume { [weak self] failure in
             guard let self else { return }
@@ -1023,7 +1124,7 @@ final class CubbyController {
             guard let error else { return }
             let text = error.localizedDescription
             Task { @MainActor [weak self] in
-                self?.reportClickFailure(bundleID, "Couldn’t open the app: \(text)")
+                self?.reportFailure(.app(bundleID: bundleID, text: "Couldn’t open the app: \(text)"))
             }
         }
     }
@@ -1109,7 +1210,7 @@ final class CubbyController {
         case .notFound:
             text = "Couldn’t find the menu bar icon of \(name)."
         }
-        reportClickFailure(bundleID, text)
+        reportFailure(.app(bundleID: bundleID, text: text))
         rebuildEntries()
     }
 
@@ -1132,7 +1233,7 @@ final class CubbyController {
     private func canReveal() -> Bool {
         guard !isBusy else { return false }
         // A reveal sent while lifted for the clock would wait for Notification Center.
-        restoreAfterClock()
+        restoreAfterLift()
         guard isTrusted else {
             notes.post(.general("CapyBar needs Accessibility permission."))
             return false
@@ -1179,16 +1280,16 @@ final class CubbyController {
                 } else {
                     "not enough room in the menu bar"
                 }
-            reportClickFailure(item.bundleID, "Couldn’t open the menu of \(name): \(reason).")
+            reportFailure(.app(bundleID: item.bundleID, text: "Couldn’t open the menu of \(name): \(reason)."))
         case .noResponse:
-            reportClickFailure(item.bundleID, "\(Self.appName(item.bundleID)) isn’t responding.")
+            reportFailure(.app(bundleID: item.bundleID, text: "\(Self.appName(item.bundleID)) isn’t responding."))
         }
     }
 
-    /// Why a click on an icon failed. The click closed the panel, so soon after it the
+    /// Why a click in the panel failed. The click closed the panel, so soon after it the
     /// panel comes back to say why; later, the reason waits for the next opening.
-    private func reportClickFailure(_ bundleID: String, _ text: String) {
-        notes.post(.app(bundleID: bundleID, text: text))
+    private func reportFailure(_ report: PanelNotes.Report) {
+        notes.post(report)
         if ContinuousClock.now - lastClick < Self.failureReopenWindow { showPanel?() }
     }
 

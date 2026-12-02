@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Just the icons, with the gear beside them; nothing else takes room. A search field
 /// shows up above the icons only while searching, and one section of rows below them
-/// only while there is something to show: the VPN, a newer version. Settings open below,
+/// only while there is something to show: a camera or microphone in use, the VPN, a
+/// newer version. Settings open below,
 /// so the gear never moves out from under the pointer. Keys are handled by
 /// `StatusItemController` (an AppKit monitor) and `PanelNavigator`; this view only draws
 /// their state.
@@ -13,6 +14,7 @@ struct PanelView: View {
     /// Opens the entry's menu, or starts its app when it is not running.
     let open: (CubbyController.PanelEntry, Bool) -> Void
     let openVPN: () -> Void
+    let openCapture: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -29,6 +31,13 @@ struct PanelView: View {
                 if hasRows {
                     Divider()
                     VStack(alignment: .leading, spacing: 4) {
+                        if controller.capture.isActive {
+                            CaptureRow(
+                                capture: controller.capture, isFocused: controller.panelFocus == .capture,
+                                open: openCapture
+                            )
+                            .disabled(controller.isBusy)
+                        }
                         if let vpn = controller.vpn {
                             VPNRow(
                                 vpn: vpn, canOpen: controller.canOpenVPNApp,
@@ -71,7 +80,9 @@ struct PanelView: View {
 
     private var isReady: Bool { controller.isReady }
 
-    private var hasRows: Bool { controller.vpn != nil || Updater.shared.available != nil }
+    private var hasRows: Bool {
+        controller.capture.isActive || controller.vpn != nil || Updater.shared.available != nil
+    }
 
     private var lines: [String] {
         let problems = [controller.installMessage, controller.hidingProblem].compactMap { $0 }
@@ -308,6 +319,34 @@ private struct VPNRow: View {
     }
 
     private var state: String { vpn.isConnected ? "Connected" : "Not Connected" }
+}
+
+/// A camera or microphone in use, as macOS's green or orange pill says, which hiding
+/// keeps out of the menu bar. A click opens the pill's own menu: the preview, video
+/// effects and Mic Mode.
+private struct CaptureRow: View {
+    let capture: CaptureStatus
+    let isFocused: Bool
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            PanelRow(
+                symbol: capture.symbol,
+                symbolColor: .white,
+                circleColor: capture.dot.map { Color(nsColor: $0.color) } ?? .clear,
+                title: capture.title,
+                subtitle: "In Use",
+                trailingSymbol: "chevron.right",
+                isFocused: isFocused)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .help("Open the menu for video effects and Mic Mode")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(capture.title), in use")
+        .accessibilityAddTraits(.isButton)
+    }
 }
 
 /// With nothing chosen yet, the next step is right here instead of behind the gear.

@@ -281,7 +281,7 @@ private struct TipsButton: View {
                     tip("Type or ⌘F", "Search")
                     tip("← → ↑ ↓", "Choose an icon")
                     tip("Return", "Open its menu")
-                    tip("Tab", "Move to the gear, VPN, update and settings")
+                    tip("Tab", "Move to the gear, the rows below the icons and settings")
                     tip("Space", "Turn on or off in settings")
                     tip("⌥↑ ⌥↓", "Reorder apps")
                     tip("Esc", "Clear search, then close CapyBar")

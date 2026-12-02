@@ -21,6 +21,8 @@ let suites: [(name: String, run: @MainActor () async -> Void)] = [
     ("keyboardTests", { keyboardTests() }),
     ("panelNotesTests", { panelNotesTests() }),
     ("vpnTests", { vpnTests() }),
+    ("captureTests", { captureTests() }),
+    ("captureWatchTests", { captureWatchTests() }),
     ("clockTests", { clockTests() }),
     ("clockRestrictionTests", { clockRestrictionTests() }),
     ("menuBarAgentWatchTests", { menuBarAgentWatchTests() }),

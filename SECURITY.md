@@ -6,6 +6,7 @@
 - **Clicks, while icons are hidden.** To open Notification Center from the clock, CapyBar watches left clicks with an event tap, which Accessibility allows. Only a click on the clock is held, for at most 1.5 s; every other click passes at once. Nothing is recorded or stored, and the tap goes away when Accessibility is revoked. [Details](docs/HOW_IT_WORKS.md#clicking-the-clock).
 - **No Screen Recording.** The panel shows app icons, not captures of the menu bar.
 - **No network by default.** No analytics or accounts. The only request CapyBar ever makes is the update check: when you choose Check for Updates or turn on automatic checks, it downloads `version.json` from the latest GitHub release over HTTPS, without cookies.
+- **Microphone and camera use, read locally.** To show the dot on the capybara and the row in the panel, CapyBar asks Core Audio and Core Media IO whether any app is using a microphone or camera. It never opens one itself, so it needs no permission for them and can't hear or see anything. Nothing from it is stored or sent.
 - **Network state, read locally.** To show VPN status, CapyBar reads which VPNs are set up and whether one is connected from macOS's System Configuration. Nothing from it is stored or sent.
 - **Stored data.** Only the apps it has seen, which of them are hidden, their order and a few settings, in `UserDefaults` (`app.capybar.CapyBar`). *Open at login* is a standard login item.
 

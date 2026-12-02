@@ -9,13 +9,13 @@ import Foundation
 /// and closes the panel second.
 ///
 /// Tab and ⇧Tab move between the panel's zones (`Zone`), as in a browser: the icons, the
-/// gear, the VPN row, the update row and, while settings are open, their tabs and rows.
+/// gear, the camera and microphone row, the VPN row, the update row and, while settings are open, their tabs and rows.
 /// Return or Space presses the zone in focus. A held key presses only once.
 public struct PanelNavigator: Equatable, Sendable {
 
     /// The parts of the panel Tab moves between, in panel order.
     public enum Zone: Equatable, Sendable {
-        case icons, vpn, update, settings
+        case icons, capture, vpn, update, settings
         /// The buttons that stand in for the icons or sit under them: Hide Again while
         /// paused, Choose Apps… while nothing is hidden, Move to Applications.
         case resume, chooseApps, moveToApplications
@@ -30,6 +30,7 @@ public struct PanelNavigator: Equatable, Sendable {
         public var icons = false
         public var resume = false
         public var chooseApps = false
+        public var capture = false
         public var vpn = false
         public var update = false
         public var moveToApplications = false
@@ -44,7 +45,8 @@ public struct PanelNavigator: Equatable, Sendable {
         let all: [(Bool, Zone)] = [
             (shown.icons, .icons), (shown.resume, .resume), (shown.chooseApps, .chooseApps),
             (true, .settings),
-            (shown.vpn, .vpn), (shown.update, .update), (shown.moveToApplications, .moveToApplications),
+            (shown.capture, .capture), (shown.vpn, .vpn), (shown.update, .update),
+            (shown.moveToApplications, .moveToApplications),
             (shown.settings, .settingsTabs), (shown.settings && shown.settingsRows, .settingsRows),
         ]
         return all.filter(\.0).map(\.1)

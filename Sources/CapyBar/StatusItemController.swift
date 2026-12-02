@@ -37,7 +37,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             rootView: PanelView(
                 controller: controller,
                 open: { [weak self] entry, secondary in self?.openEntry(entry, secondary: secondary) },
-                openVPN: { [weak self] in self?.openVPN() }))
+                openVPN: { [weak self] in self?.openVPN() },
+                openCapture: { [weak self] in self?.openCapture() }))
         // Without this NSPopover lays itself out for its default 320×320 content and keeps
         // the bottom edge when SwiftUI shrinks it, so the panel hangs far below the icon.
         panel.sizingOptions = [.preferredContentSize]
@@ -56,8 +57,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         controller.takeKeyboard = { [weak self] in self?.takeKeyboard() }
         controller.showPanel = { [weak self] in self?.showReason() }
         controller.onHotkeyChange = { [weak self] in self?.updateToolTip() }
-        controller.onVPNChange = { [weak self] in self?.vpnChanged() }
-        vpnChanged()
+        controller.onVPNChange = { [weak self] in self?.statusChanged() }
+        controller.onCaptureChange = { [weak self] in self?.statusChanged() }
+        statusChanged()
 
         outsideClicks = OutsideClickWatcher(
             insideFrames: { [weak self] in
@@ -148,6 +150,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         case .activate(.vpn):
             if !controller.isBusy { openVPN() }
             return true
+        case .activate(.capture):
+            if !controller.isBusy { openCapture() }
+            return true
         case .activate(.update):
             Updater.shared.openDownloadPage()
             return true
@@ -159,17 +164,26 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
     }
 
-    /// Hovering the capybara reminds of the shortcut, and names the VPN while one is on.
+    /// Hovering the capybara reminds of the shortcut, and says what the shield and the
+    /// dot stand for while they show.
     private func updateToolTip() {
-        var tip = controller.hotkey.map { "CapyBar (\($0.displayString))" } ?? "CapyBar"
-        if let vpn = controller.vpn, vpn.isConnected { tip += "\n\(vpn.name) connected" }
-        statusItem.button?.toolTip = tip
+        let title = controller.hotkey.map { "CapyBar (\($0.displayString))" } ?? "CapyBar"
+        statusItem.button?.toolTip = ([title] + statusLines).joined(separator: "\n")
     }
 
-    private func vpnChanged() {
-        let isConnected = controller.vpn?.isConnected == true
-        icon?.shield = isConnected
-        statusItem.button?.setAccessibilityValue(isConnected ? "VPN connected" : nil)
+    private var statusLines: [String] {
+        var lines: [String] = []
+        if let vpn = controller.vpn, vpn.isConnected { lines.append("\(vpn.name) connected") }
+        if let line = controller.capture.statusLine { lines.append(line) }
+        return lines
+    }
+
+    /// The shield while a VPN is connected, the dot while the microphone or camera is in use.
+    private func statusChanged() {
+        icon?.shield = controller.vpn?.isConnected == true
+        icon?.dot = controller.capture.dot
+        let lines = statusLines
+        statusItem.button?.setAccessibilityValue(lines.isEmpty ? nil : lines.joined(separator: ", "))
         updateToolTip()
     }
 
@@ -181,6 +195,12 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     /// The VPN row in the panel: like an icon, it closes the panel and opens the menu.
     private func openVPN() {
         closeThen { controller.openVPNApp() }
+    }
+
+    /// The camera and microphone row: closes the panel first, so its closing can't
+    /// count as a click outside the menu that opens.
+    private func openCapture() {
+        closeThen { controller.openCaptureControls() }
     }
 
     /// Closes the panel, then acts. The panel is marked closed before the action: AppKit

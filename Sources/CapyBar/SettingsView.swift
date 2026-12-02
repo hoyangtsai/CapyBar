@@ -275,29 +275,42 @@ private struct TipsButton: View {
         .help("Help")
         .accessibilityLabel("Help")
         .popover(isPresented: $isShown, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+            VStack(alignment: .leading, spacing: 12) {
+                group("Keys") {
                     if let hotkey { tip(hotkey.displayString, "Open CapyBar") }
                     tip("Type or ⌘F", "Search")
                     tip("← → ↑ ↓", "Choose an icon")
                     tip("Return", "Open its menu")
-                    tip("Tab", "Move to the gear, VPN, update and settings")
-                    tip("Space", "Turn on or off in settings")
-                    tip("⌥↑ ⌥↓", "Reorder apps")
-                    tip("Esc", "Clear search, then close CapyBar")
-                    tip("Right-click an icon", "Its right-click menu")
-                    tip("Right-click CapyBar", "More, like Show All Icons")
+                    tip("Esc", "Clear search / Close")
                 }
-                if hotkey == nil {
-                    Text("Set a keyboard shortcut in Options to open CapyBar from any app.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                group("Right-click") {
+                    tip("An app icon", "Same as in the menu bar")
+                    tip("The capybara", "Show All Icons and more")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    note("Tab moves around the panel, Return or Space presses.")
+                    if hotkey == nil {
+                        note("Set a keyboard shortcut in Options to open CapyBar from any app.")
+                    }
                 }
             }
             .font(.callout)
             .padding(12)
-            .frame(width: 260, alignment: .leading)
+            .frame(width: 300, alignment: .leading)
+        }
+    }
+
+    /// A heading and its own grid, so each group sizes its key column to its own keys
+    /// and everything starts at the same left edge.
+    private func group(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                rows()
+            }
         }
     }
 
@@ -305,9 +318,15 @@ private struct TipsButton: View {
         GridRow {
             Text(keys)
                 .foregroundStyle(.secondary)
-                .gridColumnAlignment(.trailing)
             Text(text)
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

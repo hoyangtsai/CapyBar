@@ -93,20 +93,22 @@ public final class Restriction {
     /// Currently enforced allowlist, nil when nothing is restricted.
     public var allowed: Set<String>? { applied }
 
-    package var pendingCount: Int { pending.count }
+    /// An activation still waits for MenuBarAgent's answer: `suspend()` refuses until then.
+    public var isWaiting: Bool { !pending.isEmpty }
 
     /// Lifted by `suspend()`; `resume()` hides again.
     public var isSuspended: Bool { suspendedList != nil }
 
-    /// Releases the restriction while Notification Center is open from the clock (macOS
-    /// ignores the clock while any restriction is held). Until `resume()`, `apply` only
+    /// Releases the restriction for a moment: while Notification Center is open from the
+    /// clock (macOS ignores the clock while any restriction is held), or while the camera
+    /// and microphone menu opens. Until `resume()`, `apply` only
     /// records the newest list, and `clear()` ends the lift for good.
     ///
     /// Returns false when nothing is held, or when an activation still waits for
     /// MenuBarAgent: a release sent before it answers can be ignored.
     public func suspend() -> Bool {
         guard suspendedList == nil, let applied, assertion != nil, pending.isEmpty else { return false }
-        logger.info("restriction lifted for the clock")
+        logger.info("restriction lifted")
         suspendedList = applied
         backend.invalidate(assertion)
         assertion = nil

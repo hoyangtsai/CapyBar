@@ -90,7 +90,7 @@ func restrictionTests() async {
         check(!first.called, "completion waits for MenuBarAgent")
         fake.reply(0)
         check(first.results == [nil], "success completes with nil, exactly once")
-        check(restriction.pendingCount == 0, "nothing left pending")
+        check(!restriction.isWaiting, "nothing left pending")
         check(fake.alive == [0], "the active assertion is kept")
 
         let same = Outcome()

@@ -75,6 +75,15 @@ Too many menu bar icons, or some stuck behind the notch? CapyBar hides the ones 
       <p></p>
     </td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top" align="center">
+      <p></p>
+      <p><img src="docs/camera.png" width="380" alt="A green dot sits on the capybara. The panel shows a Camera and Microphone row, In Use, under the hidden icons."></p>
+      <h3>Know when the mic or camera is on</h3>
+      <p>The capybara shows an orange dot while an app uses the microphone, a green one for the camera. Click the row in the panel to open macOS's menu for video effects and Mic Mode.</p>
+      <p></p>
+    </td>
+  </tr>
 </table>
 
 ## Install
